@@ -1,7 +1,8 @@
 # كورة صوت — لعبة كورة بالصوت
 
 موقع ثابت بالكامل (HTML + CSS + JavaScript عادي، من غير أي بناء أو مكتبات برة).
-الرابط: https://koora-sawt.surge.sh/
+الرابط: https://ahmedkhater406.github.io/koora-sawt/
+(الرابط القديم https://koora-sawt.surge.sh/ بيعمل تحويل للجديد)
 
 ## الملفات
 
@@ -27,7 +28,9 @@
 ## النشر
 
 ```sh
-sh .deploy/deploy.sh
+sh .deploy/push.sh
 ```
 
-النشر على surge.sh بحساب `khater2010a+koora@gmail.com`. التوكن في `.deploy/token.txt` (متجاهَل من git، متمسحش).
+النشر على GitHub Pages في المستودع `ahmedkhater406/koora-sawt` عن طريق Contents API.
+التوكن في `.deploy/gh_token.txt`، وتوكن surge القديم في `.deploy/token.txt` — الاتنين متمسحوش.
+بعد النشر استنى حوالي 30 ثانية، وبعدين اتأكد إن الصفحة بترجع 200.
