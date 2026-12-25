@@ -2,19 +2,28 @@
 // عشان تزوّد فريق: زوّد عنصر في CLUBS بنفس الشكل.
 
 export const CLUBS = [
-  { id:'nile', nick:'التماسيح',    name:'نادي النيل',      short:'النيل',    city:'القاهرة',   stadium:'ملعب النيل الكبير', att:82, mid:80, def:78 },
-  { id:'sokoor', nick:'الصقور',  name:'نادي الصقور',     short:'الصقور',   city:'الجيزة',    stadium:'استاد الصقور',      att:85, mid:78, def:74 },
-  { id:'faraena', nick:'الفراعنة', name:'نادي الفراعنة',   short:'الفراعنة', city:'الأقصر',    stadium:'ملعب الكرنك',       att:76, mid:84, def:80 },
-  { id:'osood', nick:'الأسود',   name:'نادي الأسود',     short:'الأسود',   city:'الإسماعيلية', stadium:'استاد الأسود',    att:79, mid:81, def:82 },
-  { id:'nosoor', nick:'النسور',  name:'نادي النسور',     short:'النسور',   city:'بورسعيد',   stadium:'ملعب النسور',       att:80, mid:77, def:76 },
-  { id:'mawg', nick:'الموج',    name:'نادي الموج',      short:'الموج',    city:'الإسكندرية', stadium:'استاد الموج',      att:74, mid:79, def:83 },
-  { id:'sahra', nick:'الصحراء',   name:'نادي الصحراء',    short:'الصحراء',  city:'أسيوط',     stadium:'ملعب الصحراء',      att:72, mid:75, def:80 },
-  { id:'bahar', nick:'البحارة',   name:'نادي البحر',      short:'البحر',    city:'دمياط',     stadium:'استاد البحر',       att:78, mid:76, def:79 },
-  { id:'gabal', nick:'الجبال',   name:'نادي الجبل',      short:'الجبل',    city:'المنيا',    stadium:'ملعب الجبل',        att:70, mid:73, def:81 },
-  { id:'nakhl', nick:'النخيل',   name:'نادي النخيل',     short:'النخيل',   city:'الوادي الجديد', stadium:'استاد النخيل',   att:75, mid:74, def:75 },
-  { id:'shallal', nick:'الشلال', name:'نادي الشلال',     short:'الشلال',   city:'أسوان',     stadium:'ملعب الشلال',       att:73, mid:78, def:77 },
-  { id:'nogon', nick:'النجوم',   name:'نادي النجوم',     short:'النجوم',   city:'طنطا',      stadium:'استاد النجوم',      att:81, mid:75, def:73 }
+  { id:'nile', style:'balanced', nick:'التماسيح',    name:'نادي النيل',      short:'النيل',    city:'القاهرة',   stadium:'ملعب النيل الكبير', att:82, mid:80, def:78 },
+  { id:'sokoor', style:'attacking', nick:'الصقور',  name:'نادي الصقور',     short:'الصقور',   city:'الجيزة',    stadium:'استاد الصقور',      att:85, mid:78, def:74 },
+  { id:'faraena', style:'balanced', nick:'الفراعنة', name:'نادي الفراعنة',   short:'الفراعنة', city:'الأقصر',    stadium:'ملعب الكرنك',       att:76, mid:84, def:80 },
+  { id:'osood', style:'defensive', nick:'الأسود',   name:'نادي الأسود',     short:'الأسود',   city:'الإسماعيلية', stadium:'استاد الأسود',    att:79, mid:81, def:82 },
+  { id:'nosoor', style:'pressing', nick:'النسور',  name:'نادي النسور',     short:'النسور',   city:'بورسعيد',   stadium:'ملعب النسور',       att:80, mid:77, def:76 },
+  { id:'mawg', style:'defensive', nick:'الموج',    name:'نادي الموج',      short:'الموج',    city:'الإسكندرية', stadium:'استاد الموج',      att:74, mid:79, def:83 },
+  { id:'sahra', style:'defensive', nick:'الصحراء',   name:'نادي الصحراء',    short:'الصحراء',  city:'أسيوط',     stadium:'ملعب الصحراء',      att:72, mid:75, def:80 },
+  { id:'bahar', style:'balanced', nick:'البحارة',   name:'نادي البحر',      short:'البحر',    city:'دمياط',     stadium:'استاد البحر',       att:78, mid:76, def:79 },
+  { id:'gabal', style:'defensive', nick:'الجبال',   name:'نادي الجبل',      short:'الجبل',    city:'المنيا',    stadium:'ملعب الجبل',        att:70, mid:73, def:81 },
+  { id:'nakhl', style:'pressing', nick:'النخيل',   name:'نادي النخيل',     short:'النخيل',   city:'الوادي الجديد', stadium:'استاد النخيل',   att:75, mid:74, def:75 },
+  { id:'shallal', style:'attacking', nick:'الشلال', name:'نادي الشلال',     short:'الشلال',   city:'أسوان',     stadium:'ملعب الشلال',       att:73, mid:78, def:77 },
+  { id:'nogon', style:'attacking', nick:'النجوم',   name:'نادي النجوم',     short:'النجوم',   city:'طنطا',      stadium:'استاد النجوم',      att:81, mid:75, def:73 }
 ];
+
+export const STYLE_TEXT = {
+  attacking: { name: 'هجومي', note: 'بيلعب هجوم على طول ويسيب مساحات ورا' },
+  defensive: { name: 'دفاعي متكتل', note: 'بيقفل ورا وبيصعب عليك التسديد' },
+  pressing:   { name: 'ضغط عالي', note: 'بيضغط عليك من أول ما تلمس الكورة' },
+  balanced:   { name: 'متوازن', note: 'بيلعب على حسب الماتش' }
+};
+
+export function styleOf(id){ return CLUB_BY_ID[id] ? (CLUB_BY_ID[id].style || 'balanced') : 'balanced'; }
 
 export function nickOf(id){ return CLUB_BY_ID[id] ? CLUB_BY_ID[id].nick : ''; }
 
