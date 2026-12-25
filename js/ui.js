@@ -1,5 +1,5 @@
 // الشاشات وربط كل حاجة ببعضها.
-import { CLUBS, CLUB_BY_ID } from './data.js';
+import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf } from './data.js';
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -163,6 +163,8 @@ export class Game {
         if (tie){
           const opp = tie.home === this.S.clubId ? tie.away : tie.home;
           body.appendChild(el('p', 'card', `دور ${cup.stage}. ماتشك مع ${CLUB_BY_ID[opp].name}.`));
+          const stc = STYLE_TEXT[styleOf(opp)] || STYLE_TEXT.balanced;
+          body.appendChild(el('p', null, `بيلعب ${stc.name}: ${stc.note}.`));
         } else {
           body.appendChild(el('p', 'card', 'فريقك خرج من الكأس. تقدر تتفرج على باقي الأدوار.'));
         }
@@ -182,6 +184,9 @@ export class Game {
         $('#btn-play-fixture').disabled = false; $('#btn-sim-fixture').disabled = false;
         const home = CLUB_BY_ID[fx.home], away = CLUB_BY_ID[fx.away];
         body.appendChild(el('p', 'card', `الجولة ${league.round}: ${home.name} ضد ${away.name}.`));
+        const oppId = fx.home === this.S.clubId ? fx.away : fx.home;
+        const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
+        body.appendChild(el('p', null, `الخصم ${CLUB_BY_ID[oppId].name} بيلعب ${st.name}: ${st.note}.`));
         const pos = L.tableFor(league).findIndex(r => r.id === this.S.clubId) + 1;
         body.appendChild(el('p', null, `فريقك في المركز ${pos} في الدوري.`));
       }
