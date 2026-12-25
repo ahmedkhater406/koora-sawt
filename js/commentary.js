@@ -1,0 +1,275 @@
+// نصوص التعليق بالعامية المصرية. كل حاجة هنا، عدّل براحتك.
+// pickFresh بيمنع تكرار نفس الجملة ورا بعضها.
+
+const lastUsed = new Map();
+function pickFresh(key, arr){
+  const last = lastUsed.get(key);
+  const pool = arr.length > 1 ? arr.filter(x => x !== last) : arr;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  lastUsed.set(key, chosen);
+  return chosen;
+}
+const pick = arr => pickFresh('g' + Math.random(), arr);
+
+export function minuteWord(m){ return 'الدقيقة ' + m; }
+
+export function scoreLine(home, away, sh, sa){
+  return `${home} ${sh} مقابل ${sa} ${away}`;
+}
+
+export const C = {
+  kickoff: (home, away) => pickFresh('kickoff', [
+    `${home} و${away}. الحكم صفّر، والكورة بقت في الملعب.`,
+    'بدأت الماتش، والجمهور عامل دوشة جامدة في المدرجات.',
+    'صافرة البداية. يلا بينا نشوف هنعمل إيه النهاردة.',
+    `${home} بيبدأ الهجمة الأولى. الحكم صفّر.`
+  ]),
+  secondHalf: () => pickFresh('second', [
+    'الحكم صفّر تاني، والشوط التاني بدأ.',
+    'رجعت اللاعيبة للملعب. الشوط التاني على وشك.',
+    'يلا، الشوط التاني بدأ. لسه كل حاجة ممكنة.'
+  ]),
+  halfTime: (home, away, sh, sa) => {
+    const diff = sh - sa;
+    const mood = diff === 0 ? 'الماتش متعادل، وكله محتاج يظبط.' : (diff > 0 ? `${home} متقدم، بس لسه في شوط كامل.` : `${away} متقدم، وفيه وقت ترجع فيه.`);
+    return `${pickFresh('ht', ['انتهى الشوط الأول', 'صافرة نهاية الشوط الأول', 'خلص الشوط الأول'])}، والنتيجة ${home} ${sh} مقابل ${sa} ${away}. ${mood}`;
+  },
+  fullTime: (home, away, sh, sa) => {
+    if (sh > sa) return pickFresh('ftw', [
+      `صافرة النهاية! ${home} كسب ${sh} مقابل ${sa} ${away}. مبروك.`,
+      `خلص الماتش. ${home} أحسن ${sa} مقابل ${sh} ${away}. شغل حلو.`,
+      `صافرة النهاية، والفوز لـ${home} بنتيجة ${sh} مقابل ${sa}.`
+    ]);
+    if (sh < sa) return pickFresh('ftl', [
+      `صافرة النهاية. ${home} خسر ${sh} مقابل ${sa} ${away}. مفيش مشكلة، الجاي أحسن.`,
+      `خلص الماتش بخسارة ${sh} مقابل ${sa}. الماتش الجاي بتاعك.`,
+      `صافرة النهاية. ${away} كسب ${sa} مقابل ${sh}.`
+    ]);
+    return pickFresh('ftd', [
+      `صافرة النهاية، والتعادل ${sh} مقابل ${sa}. نقطة لكل واحد.`,
+      `خلص الماتش على تعادل ${sh} مقابل ${sa}.`,
+      `صافرة النهاية. تعادل ${sh} مقابل ${sa} بين ${home} و${away}.`
+    ]);
+  },
+
+  buildup: (team, player) => pickFresh('buildup', [
+    `${player} ماسك الكورة في النص لصالح ${team}.`,
+    `${team} بيدوّر على مساحة، والكورة عند ${player}.`,
+    `${player} بيحرّك الكورة في وسط الملعب.`,
+    `الكورة بتتنقل بين لاعيبة ${team}، و${player} بيبص قدامه.`,
+    `${player} بيستلم في النص، و${team} بيطلع ببطء.`,
+    `${player} بيعدي من النص، والدفاع بيقفل.`
+  ]),
+
+  atmosphere: (minute) => pickFresh('atm', [
+    'الجمهور بيغني، والملعب بقى حاجة تانية.',
+    'اللعب هدي شوية، والكورة بتتنقل من غير خطورة.',
+    'الحكم بيسيب اللعب ماشي، والخشونة زادت شوية.',
+    'المدرب على الخط بيصرخ على لاعبيه.',
+    'الجمهور بيصفق، وفيه أمل.',
+    'اللعب اتحول لمعركة في النص، وكل كورة بقت مهمة.',
+    'مفيش فرص لحد دلوقتي، والدفاعين قافلين.',
+    'الملعب هدي، والكرة مش بتوصل للمناطق.'
+  ]),
+
+  landmark: (minute) => {
+    const map = {
+      15: 'ربع ساعة خلص، واللعب لسه بيدوّر على أول فرصة حقيقية.',
+      30: 'نص ساعة عدت. الوقت بيجري.',
+      45: 'آخر دقايق الشوط الأول.',
+      60: 'ساعة كاملة. النتيجة زي ما هي.',
+      75: 'ربع ساعة فاضل. الدقايق بقت غالية.',
+      85: 'خمس دقايق على النهاية، وكل كورة بقت مصير.'
+    };
+    return map[minute] || null;
+  },
+
+  chant: (clubShort) => pickFresh('chant', [
+    `جمهور ${clubShort} بيغني في المدرجات.`,
+    `الجمهور بيردد اسم ${clubShort}.`,
+    `طبول في المدرجات، وجمهور ${clubShort} بيشجع.`
+  ]),
+
+  attackChoices: (player, zone) => zone >= 2
+    ? [
+        { id: 'shoot', label: `سدد يا ${player}` },
+        { id: 'cross', label: 'اعرض في المنطقة' },
+        { id: 'through', label: 'مرر بين المدافعين' },
+        { id: 'dribble', label: 'اركض بالكورة جوه المنطقة' }
+      ]
+    : [
+        { id: 'forward', label: 'مرر للأمام' },
+        { id: 'dribble', label: 'اركض بالكورة' },
+        { id: 'shoot', label: 'جرّب تسديدة من بعيد' },
+        { id: 'long', label: 'شوط طويل ورا الدفاع' }
+      ],
+
+  defendChoices: () => [
+    { id: 'press', label: 'اضغط عليه وخد الكورة' },
+    { id: 'contain', label: 'قف قدامه ومتسيبوش يعدي' },
+    { id: 'tackle', label: 'دخل عليه بقوة' }
+  ],
+
+  goal: (scorer, team, minute, sh, sa, oppName, ctx = {}) => {
+    const shout = pickFresh('goalShout', [
+      `جوووول! ${scorer} بيحطها في الشبكة!`,
+      `هدف! ${scorer} سدد والكورة دخلت!`,
+      `جوووول! ${scorer} عملها ودخلت الشبكة!`,
+      `دخلت! تسديدة ${scorer} ما سابش فرصة للحارس!`
+    ]);
+    let tail;
+    if (ctx.equalizer) tail = `التعادل! ${sh} مقابل ${sa}، والماتش اتفتح تاني.`;
+    else if (ctx.goAhead) tail = `التقدم دلوقتي لـ${team}! ${sh} مقابل ${sa}.`;
+    else if (ctx.late) tail = `وفي الوقت ده بالظبط! ${sh} مقابل ${sa}. يا حلاوة!`;
+    else if (ctx.hatTrick) tail = `هاتريك! تلاتة في ماتش واحد لـ${scorer}! ${sh} مقابل ${sa}.`;
+    else tail = `${minuteWord(minute)}، والنتيجة ${sh} مقابل ${sa}.`;
+    return `${shout} ${tail}`;
+  },
+  goalAgainst: (scorer, team, minute, sh, sa) => pickFresh('goalAgainst', [
+    `هدف للخصم. ${scorer} سجل لـ${team}. الدقيقة ${minute}، والنتيجة ${sh} مقابل ${sa}.`,
+    `${scorer} بيغلب الحارس ويسجل لـ${team}. ${sh} مقابل ${sa}. لازم نرجع.`,
+    `دخلت في مرمانا. ${scorer} سجل. ${sh} مقابل ${sa}.`
+  ]),
+  savedShot: (keeper, shooter) => pickFresh('saved', [
+    `${shooter} سدد، والحارس ${keeper} طلعها بصعوبة!`,
+    `تسديدة من ${shooter}، و${keeper} بيصدّها بجسمه!`,
+    `${shooter} بيجرب حظه، والحارس ${keeper} في مكانه وامسكها.`,
+    `${shooter} ضربها قوية، و${keeper} طار وحوّلها للركنية.`
+  ]),
+  wide: (shooter) => pickFresh('wide', [
+    `${shooter} سدد، والكورة عدت جانب المرمى.`,
+    `تسديدة ${shooter} طلعت فوق العارضة.`,
+    `${shooter} ضربها بعيد خالص عن المرمى.`,
+    `${shooter} استعجل في التسديدة، والكورة برة.`
+  ]),
+  post: (shooter) => pickFresh('post', [
+    `${shooter} سدد، والكورة في القائم! يا حلاوة اللي كنا هنشوفه!`,
+    `قائم! ${shooter} كان قريب جدًا من الهدف.`,
+    `العارضة! تسديدة ${shooter} رجعت من العارضة.`
+  ]),
+  blocked: (defender) => pickFresh('blocked', [
+    `${defender} رمى نفسه قدام الكورة ومنع التسديدة.`,
+    `الدفاع سدّد الكورة بجسمه، و${defender} كان في المكان الصح.`,
+    `${defender} وقف في وش التسديدة، والكورة رجعت للنص.`
+  ]),
+  corner: (team) => pickFresh('corner', [
+    `كورة ركنية لـ${team}.`,
+    `${team} بياخد ركنية، والمنطقة اتملت لاعيبة.`,
+    `ركنية لـ${team}، وفرصة جديدة.`
+  ]),
+  offside: (player) => pickFresh('offside', [
+    `تسلل على ${player}! الحكم رفع العلم.`,
+    `الحكم شايف إن ${player} كان متسلل، واللعبة وقفت.`
+  ]),
+  passOk: (from, to) => pickFresh('passOk', [
+    `${from} بيمرر لـ${to}، والكورة وصلت.`,
+    `تمريرة حلوة من ${from} لـ${to}.`,
+    `${to} استلم من ${from} وهو ماشي قدام.`,
+    `${from} بيلعبها في المساحة، و${to} لحقها.`
+  ]),
+  passBad: (from, opp) => pickFresh('passBad', [
+    `${from} غلط في التمريرة، و${opp} خد الكورة.`,
+    `الكورة ضاعت من ${from}، و${opp} بيلحقها.`,
+    `تمريرة ${from} كانت طويلة، و${opp} استلم.`
+  ]),
+  dribbleOk: (player) => pickFresh('dribOk', [
+    `${player} عدّى مدافع وواحد كمان! جامد!`,
+    `${player} بيعمل حركة حلوة ويسيب المدافع وراه.`,
+    `${player} بيجري بالكورة وسايب الدفاع بيتفرج.`,
+    `${player} بيلف بالكورة وبيعدي من الناحية التانية.`
+  ]),
+  dribbleBad: (player, opp) => pickFresh('dribBad', [
+    `${player} حاول يعدي، و${opp} خد منه الكورة.`,
+    `${player} اتزنق، والكورة ضاعت.`,
+    `${player} زوّدها شوية، والمدافع خدها منه.`
+  ]),
+  longOk: (to) => pickFresh('longOk', [
+    `شوط طويل ورا الدفاع، و${to} بيوصل قبلهم.`,
+    `كورة طويلة على ${to}، والدفاع في مشكلة.`
+  ]),
+  longBad: (keeper) => pickFresh('longBad', [
+    `الكورة الطويلة طلعت سهلة في إيد ${keeper}.`,
+    `شوط طويل زيادة، والحارس ${keeper} امسكها من غير تعب.`
+  ]),
+  tackleOk: (player) => pickFresh('tackleOk', [
+    `${player} دخل في التوقيت الصح وخد الكورة!`,
+    `تدخل نضيف من ${player}، والكورة في رجله.`,
+    `${player} شال الكورة من تحت رجل الخصم، ودخل نضيف.`
+  ]),
+  foul: (player, against) => pickFresh('foul', [
+    `${player} عمل خطأ على ${against}، والحكم صفّر.`,
+    `خطأ لـ${against}، بعد تدخل من ${player}.`,
+    `الحكم وقف اللعب، خطأ على ${against}.`
+  ]),
+  yellow: (player) => pickFresh('yellow', [
+    `كارت أصفر لـ${player}. خد باله بقى.`,
+    `الحكم طلع الأصفر في وش ${player}.`,
+    `${player} دخل متأخر، وأخد أصفر.`
+  ]),
+  red: (player) => pickFresh('red', [
+    `كارت أحمر! ${player} خرج من الملعب!`,
+    `الحكم طرده! ${player} كمل الماتش واقف في الدكة.`,
+    `أحمر في وش ${player}! وفريقه هيكمل بعشرة.`
+  ]),
+  freeKick: (team) => `ضربة حرة لـ${team}.`,
+  penalty: (team) => pickFresh('pen', [
+    `بينالتي! الحكم أشار للنقطة! ${team} هيسدد من علامة الجزاء.`,
+    `الحكم بيشاور على النقطة. بينالتي لـ${team}!`
+  ]),
+  penaltyChoices: () => [
+    { id: 'pen-left', label: 'سدد على الشمال' },
+    { id: 'pen-center', label: 'سدد في النص' },
+    { id: 'pen-right', label: 'سدد على اليمين' }
+  ],
+  penGoal: (player) => pickFresh('penGoal', [
+    `${player} سددها قوية ودخلت! هدف من البينالتي!`,
+    `${player} بيحطها في الركن، والحارس مش لاحق. هدف!`
+  ]),
+  penMiss: (keeper) => pickFresh('penMiss', [
+    `الحارس ${keeper} صدّها! البينالتي ضاع!`,
+    `${keeper} طار في الاتجاه الصح وصد البينالتي!`
+  ]),
+  penOut: () => pickFresh('penOut', [
+    `التسديدة طلعت برة! يا خسارة البينالتي.`,
+    `ضربها فوق المرمى! البينالتي ضاع.`
+  ]),
+  pressOk: (player) => pickFresh('pressOk', [
+    `${player} ضغط صح وخد الكورة في نص الملعب!`,
+    `ضغط عالي من ${player}، والخصم غلط وضاعت منه.`,
+    `${player} جري وراه وخلاه يغلط، والكورة بقت لك!`
+  ]),
+  pressBad: (opp) => pickFresh('pressBad', [
+    `الضغط ما نجحش، و${opp} عدّى من النص.`,
+    `${opp} خد الكورة من ورا الضغط وطلع بيها.`
+  ]),
+  containOk: (player) => pickFresh('containOk', [
+    `${player} قفل المكان، والخصم اضطر يرجع بالكورة.`,
+    `الدفاع واقف صح، والكورة رجعت لوسط الملعب.`
+  ]),
+  shotAgainst: (shooter, keeper) => `${shooter} سدد، و${keeper} صدّها!`,
+  sub: (outP, inP) => `تبديل: ${inP} دخل مكان ${outP}.`,
+  stamina: (player) => pickFresh('stamina', [
+    `${player} باين عليه التعب، جريانه قل.`,
+    `${player} بيتنفس بصعوبة، محتاج تبديل.`
+  ]),
+  added: (n) => `الحكم حسب ${n} دقايق وقت بدل ضايع.`,
+  tension: () => pickFresh('tension', [
+    'الجمهور واقف على رجله، والدقايق بتعدي.',
+    'اللعب اتوتر خالص، وكل كورة بقت مهمة.',
+    'الوقت بيخلص، وكل واحد في الملعب مركز.',
+    'الملعب ساكت، والكل خايف يغلط.'
+  ]),
+  encourage: () => pickFresh('enc', [
+    'يلا، لسه في وقت.',
+    'ركّز، الفرصة جاية.',
+    'الجمهور معاك، كمّل.'
+  ]),
+  manOfMatch: (name, club) => `أحسن لاعب في الماتش: ${name} من ${club}.`,
+  topScorerNote: (name, goals) => `هداف الدوري لحد دلوقتي: ${name} بـ${goals} هدف.`
+};
+
+export function statusLine(m){
+  const poss = m.possession === 0 ? m.homeName : m.awayName;
+  return `الدقيقة ${m.minute}. ${m.homeName} ${m.score[0]}، ${m.awayName} ${m.score[1]}. ` +
+    `الكورة مع ${poss}. التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}.`;
+}
