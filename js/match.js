@@ -1,5 +1,5 @@
 // محرك الماتش: الدقايق، الوقت البدل، القرارات، الأهداف، الكروت، التبديلات.
-import { CLUB_BY_ID, startingEleven } from './data.js';
+import { CLUB_BY_ID, startingEleven, styleOf } from './data.js';
 import { C } from './commentary.js';
 
 const rnd = () => Math.random();
@@ -15,6 +15,7 @@ function sideOf(clubId, isHome){
 export class Match {
   constructor({ homeId, awayId, userSide = 0 }){
     this.sides = [sideOf(homeId, true), sideOf(awayId, false)];
+    this.styles = [styleOf(homeId), styleOf(awayId)];
     this.userSide = userSide;
     this.minute = 0;
     this.score = [0, 0];
@@ -40,7 +41,11 @@ export class Match {
 
   strength(side, part){
     const s = this.sides[side];
-    const base = part === 'att' ? s.club.att : part === 'mid' ? s.club.mid : s.club.def;
+    let base = part === 'att' ? s.club.att : part === 'mid' ? s.club.mid : s.club.def;
+    const st = this.styles[side];
+    if (st === 'attacking') base += part === 'att' ? 4 : (part === 'def' ? -3 : 0);
+    else if (st === 'defensive') base += part === 'def' ? 4 : (part === 'att' ? -3 : 0);
+    else if (st === 'pressing') base += part === 'mid' ? 3 : (part === 'def' ? 2 : 0);
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
     const fatigue = 0.78 + 0.22 * (avgStam / 100);
     const men = s.xi.length / 11;
@@ -75,8 +80,21 @@ export class Match {
 
   _clock(){
     this.minute += ri(1, 2);
-    for (const s of this.sides){
-      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - (0.5 + rnd() * 0.8));
+    for (let i = 0; i < this.sides.length; i++){
+      const s = this.sides[i];
+      const extra = this.styles[i] === 'pressing' ? 0.35 : 0;
+      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - (0.5 + rnd() * 0.8 + extra));
+    }
+    // إصابة نادرة
+    if (!this.injuryPending && rnd() < 0.007){
+      const s = this.sides[this.userSide];
+      const pool = s.xi.filter(p => p.role !== 'GK');
+      if (pool.length > 1 && s.subs < 3){
+        const p = pool[Math.floor(rnd() * pool.length)];
+        p.stamina = Math.max(15, p.stamina - 35);
+        this.injuryPending = p.name;
+        this._log(`${this.minute}′ إصابة: ${p.name}`);
+      }
     }
   }
 
@@ -148,6 +166,15 @@ export class Match {
   }
 
   _decide(){
+    if (this.injuryPending){
+      const name = this.injuryPending;
+      this.injuryPending = null;
+      this.pending = { type: 'injury', player: name, choices: [
+        { id: 'sub-injured', label: `بدّل ${name}` },
+        { id: 'keep-injured', label: 'يكمّل لحد ما نقدر' }
+      ] };
+      return { beats: [{ line: C.injury(name), sound: 'whistle' }], pending: this.pending };
+    }
     if (this.possession === this.userSide){
       const me = this.sides[this.userSide];
       const p = this.player(this.userSide, this.zone >= 2 ? 'ATT' : 'MID');
@@ -195,6 +222,10 @@ export class Match {
     if (pend.type === 'attack') return this._attack(actionId);
     if (pend.type === 'defend') return this._defend(actionId);
     if (pend.type === 'penalty') return this._penalty(actionId);
+    if (pend.type === 'injury'){
+      if (actionId === 'sub-injured') return { beats: [], pending: null, openLineup: true };
+      return { beats: [{ line: C.injuryStay(pend.player) }], pending: null };
+    }
     return { beats: [], pending: null };
   }
 
@@ -296,6 +327,15 @@ export class Match {
     const me = this.userSide;
 
     if (r < p){
+      if (rnd() < 0.09){
+        beats.push({ line: C.varCheck(), sound: 'ooh' });
+        if (rnd() < 0.45){
+          beats.push({ line: C.varNoGoal(this.nm(shooter)), sound: 'boo' });
+          this._flip(opp, 0);
+          return { beats, pending: null };
+        }
+        beats.push({ line: C.varGoal(), sound: 'goal' });
+      }
       this.score[side]++;
       this.stats.onTarget[side]++;
       const before = this.score[1 - side];
