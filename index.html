@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d24">
+<meta name="description" content="كورة صوت: لعبة كورة بالصوت للمكفوفين، بطولات وماتشات حقيقية وتشكيلات وأهداف بالصوت.">
+<title>كورة صوت — لعبة كورة بالصوت</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%233ddc84'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%2307160f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#main">تخطّي إلى المحتوى</a>
+
+<header class="site-head">
+  <p class="brand">كورة صوت</p>
+  <p class="tagline">لعبة كورة بالصوت، تتلعب من غير ما تشوف حاجة</p>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <!-- 1. شاشة الترحيب واختيار طريقة القراءة -->
+  <section class="screen" id="screen-welcome" aria-labelledby="h-welcome">
+    <h2 id="h-welcome" tabindex="-1">أهلًا بيك في كورة صوت</h2>
+    <p>دي لعبة كورة بتتسمع. الكورة والملعب والحكم والجمهور كلهم أصوات، والتعليق بيقولك اللي بيحصل لحظة بلحظة.</p>
+    <p>قبل ما نبدأ، اختار مين يقرأ لك التعليق:</p>
+    <div class="choices">
+      <button type="button" class="big" id="btn-mode-sr">قارئ الشاشة يقرأ لي</button>
+      <p class="hint">اختار دي لو بتستخدم VoiceOver أو TalkBack. اللعبة هتسيب القراءة لقارئ الشاشة، وهي بتشتغل بالأصوات بس.</p>
+      <button type="button" class="big" id="btn-mode-tts">صوت اللعبة يقرأ لي</button>
+      <p class="hint">اختار دي لو مش بتستخدم قارئ شاشة، أو عايز صوت تعليق مصري طبيعي. اللعبة هتتكلم لوحدها.</p>
+    </div>
+  </section>
+
+  <!-- 2. الرئيسية -->
+  <section class="screen" id="screen-home" hidden aria-labelledby="h-home">
+    <h2 id="h-home" tabindex="-1">القائمة الرئيسية</h2>
+    <p id="home-club-line"></p>
+    <div class="choices">
+      <button type="button" class="big" id="btn-quick">ماتش ودّي سريع</button>
+      <button type="button" class="big" id="btn-league">الدوري</button>
+      <button type="button" class="big" id="btn-cup">كأس النيل</button>
+      <button type="button" class="big" id="btn-change-club">غيّر فريقك</button>
+      <button type="button" class="big" id="btn-settings">الإعدادات</button>
+      <button type="button" class="big" id="btn-help">شرح اللعبة</button>
+    </div>
+  </section>
+
+  <!-- 3. اختيار الفريق -->
+  <section class="screen" id="screen-club" hidden aria-labelledby="h-club">
+    <h2 id="h-club" tabindex="-1">اختار فريقك</h2>
+    <p>كل فريق له قوة هجوم ووسط ودفاع، وملعبه، ولاعبين بأسمائهم. اختار اللي تحبه، وتقدر تغيّره بعدين.</p>
+    <div class="choices" id="club-list"></div>
+    <button type="button" class="big secondary" id="btn-club-back">رجوع</button>
+  </section>
+
+  <!-- 4. الدوري / البطولة -->
+  <section class="screen" id="screen-league" hidden aria-labelledby="h-league">
+    <h2 id="h-league" tabindex="-1">البطولة</h2>
+    <div id="league-body"></div>
+    <div class="choices">
+      <button type="button" class="big" id="btn-play-fixture">العب ماتش الجولة</button>
+      <button type="button" class="big" id="btn-sim-fixture">حاكي ماتش الجولة بسرعة</button>
+      <button type="button" class="big secondary" id="btn-standings">ترتيب البطولة</button>
+      <button type="button" class="big secondary" id="btn-fixtures">جدول الماتشات</button>
+      <button type="button" class="big secondary" id="btn-scorers">هدّافو الدوري</button>
+      <button type="button" class="big secondary" id="btn-league-back">رجوع للقائمة</button>
+    </div>
+  </section>
+
+  <!-- 5. الماتش -->
+  <section class="screen" id="screen-match" hidden aria-labelledby="h-match">
+    <h2 id="h-match" tabindex="-1">الماتش</h2>
+    <p id="match-teams" class="scoreline"></p>
+    <div class="choices" id="match-actions"></div>
+    <p id="match-last" class="last-line"></p>
+    <div class="choices small-choices">
+      <button type="button" id="btn-repeat">أعد آخر تعليق</button>
+      <button type="button" id="btn-status">الحالة</button>
+      <button type="button" id="btn-events">أحداث الماتش</button>
+      <button type="button" id="btn-pause">وقف / كمّل</button>
+      <button type="button" id="btn-lineup">التشكيل والتبديلات</button>
+      <button type="button" id="btn-quit">انسحب من الماتش</button>
+    </div>
+  </section>
+
+  <!-- 6. الإعدادات -->
+  <section class="screen" id="screen-settings" hidden aria-labelledby="h-settings">
+    <h2 id="h-settings" tabindex="-1">الإعدادات</h2>
+    <div id="settings-body"></div>
+    <button type="button" class="big secondary" id="btn-settings-back">رجوع للقائمة</button>
+  </section>
+
+  <!-- 7. الشرح -->
+  <section class="screen" id="screen-help" hidden aria-labelledby="h-help">
+    <h2 id="h-help" tabindex="-1">شرح اللعبة</h2>
+    <div id="help-body"></div>
+    <button type="button" class="big secondary" id="btn-help-back">رجوع للقائمة</button>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <p>كورة صوت — لعبة مجانية بالكامل، كل الأصوات مصنوعة داخل اللعبة، وكل الأندية واللاعبين خياليين.</p>
+</footer>
+
+<p id="live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
