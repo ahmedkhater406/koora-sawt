@@ -1,0 +1,376 @@
+// حلقة الماتش: التعليق، الأصوات، القرارات، والحفظ بعد الماتش.
+import { CLUB_BY_ID } from './data.js';
+import { Match } from './match.js';
+import * as L from './league.js';
+import { statusLine, C } from './commentary.js';
+
+const $ = s => document.querySelector(s);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+export function installMatchUI(Game){
+
+  Game.prototype.startMatch = async function(homeId, awayId, userSide, mode, fixture){
+    this.M = new Match({ homeId, awayId, userSide });
+    this.mode = mode;
+    this.fixture = fixture;
+    this.paused = false;
+    this.lastLines = [];
+    await this.sound.unlock();
+    this.sound.startCrowd();
+    this.updateScoreline();
+    const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false;
+    this.show('match', { focus: false });
+    $('#match-actions').innerHTML = '';
+    const me = CLUB_BY_ID[this.S.clubId].name;
+    const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
+    await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
+    await this.narr.say(`الملعب: ${hc.stadium}.`);
+    this.sound.whistle();
+    await this.narr.say('صافرة البداية!');
+    this.loop();
+  };
+
+  Game.prototype.updateScoreline = function(){
+    if (!this.M) return;
+    const m = this.M;
+    $('#match-teams').textContent = `${m.homeName} ${m.score[0]} — ${m.score[1]} ${m.awayName} (الدقيقة ${m.minute})`;
+  };
+
+  Game.prototype.playBeats = async function(beats){
+    for (const b of (beats || [])){
+      if (b.sound && typeof this.sound[b.sound] === 'function'){ try { this.sound[b.sound](); } catch(e){} }
+      if (b.line){
+        this.lastLines = this.lastLines.concat(b.line).slice(-3);
+        $('#match-last').textContent = b.line;
+        this.updateScoreline();
+        this.sound.duckStart();
+        await this.narr.say(b.line, { remember: false });
+        this.sound.duckEnd();
+      }
+    }
+  };
+
+  Game.prototype.loop = async function(){
+    if (this.busy) return;
+    this.busy = true;
+    while (this.M && !this.M.done && !this.paused && !this.overlay){
+      const r = this.M.next();
+      await this.playBeats(r.beats);
+      this.updateScoreline();
+      if (this.M.done) break;
+      if (this.overlay){ this.busy = false; this.pending = r.pending || null; return; }
+      if (r.pending){ this.busy = false; this.renderActions(r.pending); return; }
+      if (r.halftime){
+        this.busy = false;
+        this.renderChoices([{ id: 'continue', label: 'ابدأ الشوط التاني' }], 'وقفة بين الشوطين.');
+        return;
+      }
+      await wait(350);
+    }
+    this.busy = false;
+    if (this.M && this.M.done) await this.finishMatch();
+  };
+
+  Game.prototype.renderChoices = function(choices, prompt){
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    this.pending = { choices };
+    choices.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'big'; b.textContent = c.label;
+      b.addEventListener('click', () => this.resolve(c.id));
+      box.appendChild(b);
+    });
+    const first = box.querySelector('button');
+    if (first) first.focus();
+    if (this.S.mode === 'tts' && prompt) this.narr.say(prompt);
+  };
+
+  Game.prototype.renderActions = function(pending){
+    this.pending = pending;
+    try { this.sound.turnCue(); } catch(e){}
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    pending.choices.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'big'; b.textContent = c.label;
+      b.addEventListener('click', () => this.resolve(c.id));
+      box.appendChild(b);
+    });
+    const first = box.querySelector('button');
+    if (first) first.focus();
+    if (this.S.mode === 'tts'){
+      const labels = pending.choices.map(c => c.label).join('، ولا ');
+      this.narr.say('قرارك: ' + labels + '؟');
+    }
+  };
+
+  Game.prototype.resolve = async function(id){
+    if (!this.M) return;
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    this.pending = null;
+    if (id === 'continue'){ this.loop(); return; }
+    if (id === 'back-to-match'){ this.afterOverlay(); return; }
+    const r = this.M.choose(id);
+    await this.playBeats(r.beats);
+    this.updateScoreline();
+    if (r.pending){ this.renderActions(r.pending); return; }
+    this.loop();
+  };
+
+  Game.prototype.afterOverlay = function(){
+    this.overlay = false;
+    this.paused = false;
+    if (this.pending) this.renderActions(this.pending);
+    else this.loop();
+  };
+
+  Game.prototype.togglePause = function(){
+    if (!this.M) return;
+    if (this.paused){
+      this.paused = false;
+      this.narr.say('بنكمل.');
+      if (this.pending) this.renderActions(this.pending); else this.loop();
+      return;
+    }
+    this.paused = true;
+    this.narr.stop();
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'big'; b.textContent = 'كمّل اللعب';
+    b.addEventListener('click', () => this.togglePause());
+    box.appendChild(b);
+    b.focus();
+    this.narr.say('وقفت اللعب. دوس كمّل لما تكون جاهز.');
+  };
+
+  Game.prototype.showEvents = function(){
+    if (!this.M) return;
+    this.overlay = true; this.paused = true;
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    const h = document.createElement('h3'); h.textContent = 'أحداث الماتش'; box.appendChild(h);
+    if (!this.M.events.length){
+      const p = document.createElement('p'); p.textContent = 'لسه مفيش أحداث. النتيجة سلبية.'; box.appendChild(p);
+    } else {
+      const ul = document.createElement('ul'); ul.className = 'plain';
+      this.M.events.slice().reverse().forEach(e => {
+        const li = document.createElement('li'); li.textContent = e.text; ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'big secondary'; back.textContent = 'رجوع للماتش';
+    back.addEventListener('click', () => this.resolve('back-to-match'));
+    box.appendChild(back); back.focus();
+    this.narr.say('أحداث الماتش على الشاشة.');
+  };
+
+  Game.prototype.sayStatus = function(){
+    if (!this.M){ this.narr.say('مفيش ماتش شغال.'); return; }
+    const line = statusLine(this.M.summary());
+    $('#match-last').textContent = line;
+    this.narr.say(line);
+  };
+
+  Game.prototype.showLineup = function(){
+    if (!this.M) return;
+    this.overlay = true; this.paused = true;
+    const s = this.M.sides[this.M.userSide];
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    const h = document.createElement('h3'); h.textContent = 'التشكيل'; box.appendChild(h);
+    const ul = document.createElement('ul'); ul.className = 'plain';
+    s.xi.forEach(p => {
+      const li = document.createElement('li');
+      li.textContent = `${p.name} — ${p.roleLabel} — لياقة ${Math.round(p.stamina)}`;
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    if (s.subs < 3){
+      const subH = document.createElement('h3'); subH.textContent = 'تبديل (فاضل ' + (3 - s.subs) + ')'; box.appendChild(subH);
+      s.xi.filter(p => p.role !== 'GK').forEach(p => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = 'بدّل ' + p.name;
+        b.addEventListener('click', () => this.pickBench(p.name));
+        box.appendChild(b);
+      });
+    } else {
+      const p = document.createElement('p'); p.textContent = 'خلصت التبديلات التلاتة.'; box.appendChild(p);
+    }
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'big secondary'; back.textContent = 'رجوع للماتش';
+    back.addEventListener('click', () => this.resolve('back-to-match'));
+    box.appendChild(back);
+    back.focus();
+    this.narr.say('التشكيل. تقدر تبدّل أي لاعب غير الحارس.');
+  };
+
+  Game.prototype.pickBench = function(outName){
+    const s = this.M.sides[this.M.userSide];
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    const h = document.createElement('h3'); h.textContent = 'مين يدخل مكان ' + outName + '؟'; box.appendChild(h);
+    s.bench.forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = `${p.name} — ${p.roleLabel} — تقييم ${p.rating}`;
+      b.addEventListener('click', () => {
+        const r = this.M.substitute(outName, p.name);
+        this.sound.sub();
+        this.narr.say(r.msg);
+        this.showLineup();
+      });
+      box.appendChild(b);
+    });
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'big secondary'; back.textContent = 'رجوع';
+    back.addEventListener('click', () => this.showLineup());
+    box.appendChild(back);
+    const first = box.querySelector('button'); if (first) first.focus();
+  };
+
+  Game.prototype.quitMatch = async function(){
+    if (!this.M) return;
+    this.overlay = false; this.paused = false;
+    const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
+    const name = 'الماتش';
+    this.M = null;
+    this.pending = null;
+    this.sound.stopCrowd();
+    this.narr.stop();
+    await this.narr.say('خرجت من الماتش، والنتيجة ما اتحسبتش.');
+    this.renderHome();
+  };
+
+  Game.prototype.finishMatch = async function(){
+    const m = this.M;
+    if (!m) return;
+    const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
+    this.sound.stopCrowd();
+    const sh = m.score[0], sa = m.score[1];
+    // تسجيل النتيجة
+    if (this.mode === 'league' && this.fixture){
+      const round = this.S.league.round;
+      this.fixture.hs = sh; this.fixture.as = sa;
+      L.finishRound(this.S.league, this.S.clubId);
+      this.pushEvent(`الجولة ${round}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      L.save(this.S);
+    } else if (this.mode === 'cup' && this.fixture){
+      this.fixture.hs = sh; this.fixture.as = sa;
+      this.fixture.winner = sh >= sa ? this.fixture.home : this.fixture.away;
+      L.advanceCup(this.S.cup, this.S.clubId);
+      this.pushEvent(`كأس النيل: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      L.save(this.S);
+    }
+    // هدافين الموسم
+    if (!this.S.scorers) this.S.scorers = {};
+    for (const s of m.sides){
+      for (const g of s.goals){
+        const cur = this.S.scorers[g.scorer] || { goals: 0, club: s.club.short };
+        cur.goals++; cur.club = s.club.short;
+        this.S.scorers[g.scorer] = cur;
+      }
+    }
+    L.save(this.S);
+    const motm = m.manOfTheMatch();
+    if (motm) this.narr.say(C.manOfMatch(motm.name, motm.club));
+    const meIdx = m.userSide;
+    const iWon = meIdx === 0 ? sh > sa : sa > sh;
+    const drew = sh === sa;
+    const extra = drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.');
+    await this.narr.say(`خلص الماتش. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. ${extra}`);
+    await this.narr.say(`التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}. الركنيات: ${m.stats.corners[0]} مقابل ${m.stats.corners[1]}.`);
+
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    const mk = (label, fn, cls) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'big ' + (cls || ''); b.textContent = label;
+      b.addEventListener('click', fn); box.appendChild(b); return b;
+    };
+    if (this.mode !== 'friendly'){
+      mk('رجوع للبطولة', () => { this.M = null; this.openLeague(this.mode === 'cup' ? 'cup' : 'league'); });
+    }
+    mk('ماتش ودّي جديد', () => { this.M = null; this.startFriendly(); });
+    mk('القائمة الرئيسية', () => { this.M = null; this.renderHome(); }, 'secondary');
+    const first = box.querySelector('button'); if (first) first.focus();
+  };
+
+  Game.prototype.pushEvent = function(text){
+    if (!this.S.history) this.S.history = [];
+    this.S.history.push(text);
+    if (this.S.history.length > 30) this.S.history = this.S.history.slice(-30);
+  };
+
+  // ---------- الإعدادات ----------
+  Game.prototype.renderSettings = function(){
+    const body = $('#settings-body');
+    body.innerHTML = '';
+    const S = this.S;
+    const mkGroup = (title, options, current, onPick) => {
+      const h = document.createElement('h3'); h.textContent = title; body.appendChild(h);
+      const box = document.createElement('div'); box.className = 'choices';
+      options.forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'big' + (o.value === current ? ' primary' : '');
+        b.textContent = o.label + (o.value === current ? ' (مختار)' : '');
+        b.addEventListener('click', async () => { await onPick(o.value); L.save(S); this.renderSettings(); });
+        box.appendChild(b);
+      });
+      body.appendChild(box);
+    };
+    if (S.noArabicVoice){
+      const note = document.createElement('p');
+      note.className = 'card';
+      note.textContent = 'جهازك مفيهوش صوت عربي متاح، فاللعبة بستخدم قارئ الشاشة. تقدر تنزّل صوت عربي من إعدادات الجهاز وتختار صوت اللعبة تاني.';
+      body.appendChild(note);
+    }
+    mkGroup('مين يقرأ التعليق؟', [
+      { value: 'tts', label: 'صوت اللعبة' },
+      { value: 'sr', label: 'قارئ الشاشة' }
+    ], S.mode, async v => { S.mode = v; this.narr.setMode(v); await this.sound.unlock(); this.narr.say('تم.'); });
+    mkGroup('سرعة الكلام', [
+      { value: 0.85, label: 'بطيء' },
+      { value: 1.0, label: 'عادي' },
+      { value: 1.2, label: 'سريع' }
+    ], S.rate, async v => { S.rate = v; this.narr.setRate(v); this.narr.say('السرعة اتغيرت.'); });
+    mkGroup('علو الصوت', [
+      { value: 0.5, label: 'هادي' },
+      { value: 0.9, label: 'عادي' },
+      { value: 1.0, label: 'عالي' }
+    ], S.volume, async v => { S.volume = v; this.sound.setVolume(v); this.narr.say('الصوت اتغير.'); });
+
+    const h = document.createElement('h3'); h.textContent = 'بداية جديدة'; body.appendChild(h);
+    const reset = document.createElement('button');
+    reset.type = 'button'; reset.className = 'big secondary';
+    reset.textContent = 'امسح الموسم وابدأ من أول';
+    reset.addEventListener('click', () => {
+      L.reset();
+      this.S = L.defaultState();
+      this.S.clubId = null;
+      this.show('welcome');
+      this.narr.say('مسحت كل حاجة. اختار فريقك من جديد.');
+    });
+    body.appendChild(reset);
+    this.show('settings', { speak: 'الإعدادات.' });
+  };
+
+  Game.prototype.renderHelp = function(){
+    const body = $('#help-body');
+    body.innerHTML = '';
+    const paras = [
+      'كورة صوت لعبة كورة بتتسمع. كل الأصوات اللي هتسمعها معمولة جوه اللعبة نفسها: صافرة الحكم، رفسة الكورة، الجمهور، شبكة المرمى.',
+      'اللعبة بتشتغل لوحدها وبتقف لما يبقى في قرار في إيدك. ساعتها هتلاقي أزرار القرار: سدد، اعرض، مرر، اركض. دوس على اللي تشوفه.',
+      'لما الخصم يهجم عليك، القرار بيبقى دفاعي: اضغط، قف قدامه، أو دخل عليه. التدخل القوي ممكن يجيب كارت.',
+      'أزرار تحت الماتش: «أعد آخر تعليق» يعيد اللي اتقال، «الحالة» تقولك النتيجة والدقيقة والتسديدات، «التشكيل والتبديلات» تشوف اللاعيبة ولياقتهم وتعمل تبديل.',
+      'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
+      'عايز تلعب من غير ما تختار كل قرار؟ من البطولة دوس «حاكي ماتش الجولة بسرعة» وهيحسبها لك.',
+      'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
+    ];
+    paras.forEach(t => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); });
+    this.show('help', { speak: 'شرح اللعبة.' });
+  };
+}
