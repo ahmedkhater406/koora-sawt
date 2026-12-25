@@ -1,0 +1,321 @@
+// الشاشات وربط كل حاجة ببعضها.
+import { CLUBS, CLUB_BY_ID } from './data.js';
+import { Match, quickSim } from './match.js';
+import * as L from './league.js';
+import { statusLine, C } from './commentary.js';
+
+const $ = sel => document.querySelector(sel);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+export class Game {
+  constructor(sound, narrator){
+    this.sound = sound;
+    this.narr = narrator;
+    this.S = L.load();
+    this.M = null;
+    this.lastLines = [];
+    this.paused = false;
+    this.overlay = false;
+    this.busy = false;
+    this.mode = 'friendly';       // friendly | league | cup
+    this.context = null;
+    this._wire();
+  }
+
+  // ---------- أدوات ----------
+  announce(text, opts){
+    if (opts && opts.focus){ }
+    this.narr.say(text);
+  }
+
+  show(id, { focus = true, speak = null } = {}){
+    document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + id; });
+    if (focus){
+      const h = document.querySelector('#screen-' + id + ' h2');
+      if (h) h.focus();
+    }
+    if (speak) this.narr.say(speak);
+  }
+
+  _wire(){
+    const S = this.S;
+    $('#btn-mode-sr').addEventListener('click', () => this._setMode('sr'));
+    $('#btn-mode-tts').addEventListener('click', () => this._setMode('tts'));
+    $('#btn-quick').addEventListener('click', () => this.startFriendly());
+    $('#btn-league').addEventListener('click', () => this.openLeague('league'));
+    $('#btn-cup').addEventListener('click', () => this.openLeague('cup'));
+    $('#btn-change-club').addEventListener('click', () => this.renderClubs());
+    $('#btn-settings').addEventListener('click', () => this.renderSettings());
+    $('#btn-help').addEventListener('click', () => this.renderHelp());
+    $('#btn-club-back').addEventListener('click', () => this.show('home'));
+    $('#btn-league-back').addEventListener('click', () => this.show('home'));
+    $('#btn-settings-back').addEventListener('click', () => this.show('home'));
+    $('#btn-help-back').addEventListener('click', () => this.show('home'));
+    $('#btn-play-fixture').addEventListener('click', () => this.playCompetitionMatch(false));
+    $('#btn-sim-fixture').addEventListener('click', () => this.playCompetitionMatch(true));
+    $('#btn-standings').addEventListener('click', () => this.showStandings());
+    $('#btn-fixtures').addEventListener('click', () => this.showFixtures());
+    $('#btn-scorers').addEventListener('click', () => this.showScorers());
+    $('#btn-events').addEventListener('click', () => this.showEvents());
+    $('#btn-repeat').addEventListener('click', () => { if (this.lastLines.length) this.narr.say(this.lastLines); });
+    $('#btn-status').addEventListener('click', () => this.sayStatus());
+    $('#btn-lineup').addEventListener('click', () => this.showLineup());
+    $('#btn-quit').addEventListener('click', () => this.quitMatch());
+    $('#btn-pause').addEventListener('click', () => this.togglePause());
+  }
+
+  async _setMode(mode){
+    this.S.mode = mode;
+    this.S.seenWelcome = true;
+    this.narr.setMode(mode);
+    L.save(this.S);
+    await this.sound.unlock();
+    if (mode === 'tts'){
+      this.narr.say('تمام، صوت اللعبة هو اللي هيقرأ لك. يلا نبدأ.');
+    }
+    if (!this.S.clubId) this.renderClubs();
+    else this.show('home');
+  }
+
+  boot(){
+    // لو الجهاز مفيهوش صوت عربي، نرجع لقارئ الشاشة أحسن من تعليق مقطوع
+    if (this.S.mode === 'tts' && this.narr.supported){
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (voices.length && !this.narr.voice){
+        this.S.mode = 'sr';
+        this.S.noArabicVoice = true;
+        L.save(this.S);
+      }
+    }
+    this.narr.setMode(this.S.mode);
+    this.narr.setRate(this.S.rate);
+    this.sound.setVolume(this.S.volume);
+    if (!this.S.clubId){
+      if (this.S.mode && this.S.seenWelcome) this.renderClubs();
+      else this.show('welcome', { focus: true });
+      return;
+    }
+    this.show('home');
+  }
+
+  // ---------- اختيار الفريق ----------
+  renderClubs(){
+    const list = $('#club-list');
+    list.innerHTML = '';
+    for (const c of CLUBS){
+      const b = el('button', 'big');
+      b.type = 'button';
+      b.textContent = `${c.name} (${c.nick}) — هجوم ${c.att}، وسط ${c.mid}، دفاع ${c.def}`;
+      b.addEventListener('click', () => this.chooseClub(c.id));
+      list.appendChild(b);
+    }
+    this.show('club', { speak: 'اختار فريقك من القائمة.' });
+  }
+
+  async chooseClub(id){
+    const isNew = this.S.clubId !== id;
+    this.S.clubId = id;
+    if (!this.S.league || isNew){ this.S.league = L.newLeague(); this.S.cup = L.newCup(id); }
+    L.save(this.S);
+    await this.sound.unlock();
+    this.show('home');
+    this.renderHome();
+    this.narr.say(`اخترت ${CLUB_BY_ID[id].name}. ملعبك ${CLUB_BY_ID[id].stadium}. الدوري جاهز، اختار من القائمة.`);
+  }
+
+  renderHome(){
+    const c = CLUB_BY_ID[this.S.clubId];
+    const line = c ? `فريقك: ${c.name} (${c.nick}). ملعبك: ${c.stadium}.` : 'لسه مختارتش فريق.';
+    $('#home-club-line').textContent = line;
+    this.show('home', { speak: null });
+    this.announce(line);
+  }
+
+  // ---------- الدوري والكأس ----------
+  openLeague(kind){
+    this.kind = kind;
+    if (kind === 'cup' && !this.S.cup) this.S.cup = L.newCup(this.S.clubId);
+    if (kind === 'league' && !this.S.league) this.S.league = L.newLeague();
+    this.renderLeague();
+  }
+
+  renderLeague(){
+    const body = $('#league-body');
+    body.innerHTML = '';
+    const club = CLUB_BY_ID[this.S.clubId];
+    const isCup = this.kind === 'cup';
+    const h = el('h3', null, isCup ? 'كأس النيل' : `الدوري — الجولة ${Math.min(this.S.league.round, this.S.league.totalRounds)} من ${this.S.league.totalRounds}`);
+    body.appendChild(h);
+
+    if (isCup){
+      const cup = this.S.cup;
+      if (cup.done){
+        const champ = CLUB_BY_ID[cup.champion];
+        body.appendChild(el('p', 'card', `الكأس خلص. البطل: ${champ ? champ.name : ''}. تقدر تبدأ كأس جديد.`));
+        $('#btn-play-fixture').disabled = true; $('#btn-sim-fixture').disabled = true;
+        const nb = el('button', 'big', 'ابدأ كأس جديد');
+        nb.type = 'button';
+        nb.addEventListener('click', () => { this.S.cup = L.newCup(this.S.clubId); L.save(this.S); this.renderLeague(); });
+        body.appendChild(nb);
+      } else {
+        const tie = L.cupOpponent(cup, this.S.clubId);
+        $('#btn-play-fixture').disabled = !tie; $('#btn-sim-fixture').disabled = !tie;
+        if (tie){
+          const opp = tie.home === this.S.clubId ? tie.away : tie.home;
+          body.appendChild(el('p', 'card', `دور ${cup.stage}. ماتشك مع ${CLUB_BY_ID[opp].name}.`));
+        } else {
+          body.appendChild(el('p', 'card', 'فريقك خرج من الكأس. تقدر تتفرج على باقي الأدوار.'));
+        }
+      }
+    } else {
+      const league = this.S.league;
+      const fx = L.userFixture(league, this.S.clubId);
+      if (league.round > league.totalRounds){
+        const t = L.tableFor(league);
+        body.appendChild(el('p', 'card', `الدوري خلص. البطل: ${t[0].name}. فريقك خلص في المركز ${t.findIndex(r => r.id === this.S.clubId) + 1}.`));
+        $('#btn-play-fixture').disabled = true; $('#btn-sim-fixture').disabled = true;
+        const nb = el('button', 'big', 'ابدأ موسم جديد');
+        nb.type = 'button';
+        nb.addEventListener('click', () => { this.S.league = L.newLeague(); L.save(this.S); this.renderLeague(); });
+        body.appendChild(nb);
+      } else if (fx){
+        $('#btn-play-fixture').disabled = false; $('#btn-sim-fixture').disabled = false;
+        const home = CLUB_BY_ID[fx.home], away = CLUB_BY_ID[fx.away];
+        body.appendChild(el('p', 'card', `الجولة ${league.round}: ${home.name} ضد ${away.name}.`));
+        const pos = L.tableFor(league).findIndex(r => r.id === this.S.clubId) + 1;
+        body.appendChild(el('p', null, `فريقك في المركز ${pos} في الدوري.`));
+      }
+    }
+    if (this.S.history && this.S.history.length){
+      const hh = el('h3', null, 'آخر الأحداث');
+      body.appendChild(hh);
+      const ul = el('ul', 'plain');
+      this.S.history.slice(-5).reverse().forEach(t => ul.appendChild(el('li', null, t)));
+      body.appendChild(ul);
+    }
+    this.show('league', { speak: 'البطولة. اختار من الأزرار اللي تحت.' });
+  }
+
+  showStandings(){
+    const t = L.tableFor(this.S.league);
+    const body = $('#league-body');
+    body.innerHTML = '';
+    const table = el('table');
+    const cap = el('caption', null, 'ترتيب الدوري');
+    table.appendChild(cap);
+    const head = el('tr');
+    ['#', 'الفريق', 'لعب', 'فوز', 'تعادل', 'خسارة', 'أهداف', 'نقاط'].forEach((h, i) => {
+      const th = el('th', null, h); th.scope = 'col'; head.appendChild(th);
+    });
+    const thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
+    const tb = el('tbody');
+    t.forEach((r, i) => {
+      const tr = el('tr');
+      if (r.id === this.S.clubId) tr.className = 'me';
+      [String(i + 1), r.name, String(r.p), String(r.w), String(r.d), String(r.l), `${r.gf}-${r.ga}`, String(r.pts)]
+        .forEach(v => tr.appendChild(el('td', null, v)));
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb);
+    body.appendChild(table);
+    const top = t.slice(0, 5).map((r, i) => `${i + 1}. ${r.name}، ${r.pts} نقطة`).join('. ');
+    this.show('league', { focus: false });
+    this.narr.say('ترتيب الدوري. ' + top);
+  }
+
+  showScorers(){
+    const body = $('#league-body');
+    body.innerHTML = '';
+    const sc = this.S.scorers || {};
+    const rows = Object.keys(sc).map(n => ({ name: n, ...sc[n] })).sort((a, b) => b.goals - a.goals).slice(0, 12);
+    body.appendChild(el('h3', null, 'هدّافو الدوري'));
+    if (!rows.length){
+      body.appendChild(el('p', 'card', 'لسه محدش سجل. العب ماتشات والهدافين هيتسجلوا هنا.'));
+    } else {
+      const table = el('table');
+      const cap = el('caption', null, 'أكتر اللاعيبة تسجيلًا');
+      table.appendChild(cap);
+      const head = el('tr');
+      ['#', 'اللاعب', 'الفريق', 'أهداف'].forEach(h => { const th = el('th', null, h); th.scope = 'col'; head.appendChild(th); });
+      const thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
+      const tb = el('tbody');
+      rows.forEach((r, i) => {
+        const tr = el('tr');
+        [String(i + 1), r.name, r.club || '', String(r.goals)].forEach(v => tr.appendChild(el('td', null, v)));
+        tb.appendChild(tr);
+      });
+      table.appendChild(tb); body.appendChild(table);
+    }
+    this.show('league', { focus: false });
+    this.narr.say(rows.length ? 'هدّافو الدوري. ' + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} بـ${r.goals}`).join('. ') : 'لسه مفيش أهداف.');
+  }
+
+  showFixtures(){
+    const body = $('#league-body');
+    body.innerHTML = '';
+    if (this.kind === 'cup'){
+      const ul = el('ul', 'plain');
+      for (const t of this.S.cup.ties){
+        const txt = `${t.stage}: ${L.nameOf(t.home)} ${t.hs == null ? '-' : t.hs} / ${t.as == null ? '-' : t.as} ${L.nameOf(t.away)}` +
+          (t.winner ? ` — الصاعد: ${L.nameOf(t.winner)}` : '');
+        ul.appendChild(el('li', null, txt));
+      }
+      body.appendChild(ul);
+      this.show('league', { focus: false });
+      this.narr.say('ماتشات الكأس على الشاشة.');
+      return;
+    }
+    const round = Math.min(this.S.league.round, this.S.league.totalRounds);
+    const ul = el('ul', 'plain');
+    for (const f of L.roundFixtures(this.S.league, round)){
+      const txt = `${L.nameOf(f.home)} ${f.hs == null ? '-' : f.hs} / ${f.as == null ? '-' : f.as} ${L.nameOf(f.away)}`;
+      ul.appendChild(el('li', null, txt));
+    }
+    body.appendChild(el('h3', null, `ماتشات الجولة ${round}`));
+    body.appendChild(ul);
+    this.show('league', { focus: false });
+    this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
+  }
+
+  playCompetitionMatch(simulate){
+    const isCup = this.kind === 'cup';
+    if (isCup){
+      const tie = L.cupOpponent(this.S.cup, this.S.clubId);
+      if (!tie) return;
+      const userIsHome = tie.home === this.S.clubId;
+      if (simulate){
+        const r = quickSim(tie.home, tie.away);
+        tie.hs = r.home; tie.as = r.away;
+        tie.winner = tie.hs >= tie.as ? tie.home : tie.away;
+        L.advanceCup(this.S.cup, this.S.clubId);
+        L.save(this.S);
+        this.renderLeague();
+        this.narr.say(`خلصت. ${L.nameOf(tie.home)} ${tie.hs} مقابل ${tie.as} ${L.nameOf(tie.away)}.`);
+        return;
+      }
+      this.startMatch(tie.home, tie.away, userIsHome ? 0 : 1, 'cup', tie);
+    } else {
+      const fx = L.userFixture(this.S.league, this.S.clubId);
+      if (!fx) return;
+      const userIsHome = fx.home === this.S.clubId;
+      if (simulate){
+        const r = quickSim(fx.home, fx.away);
+        fx.hs = r.home; fx.as = r.away;
+        L.finishRound(this.S.league, this.S.clubId);
+        L.save(this.S);
+        this.renderLeague();
+        this.narr.say(`خلصت. ${L.nameOf(fx.home)} ${fx.hs} مقابل ${fx.as} ${L.nameOf(fx.away)}.`);
+        return;
+      }
+      this.startMatch(fx.home, fx.away, userIsHome ? 0 : 1, 'league', fx);
+    }
+  }
+
+  startFriendly(){
+    const others = CLUBS.filter(c => c.id !== this.S.clubId);
+    const opp = others[Math.floor(Math.random() * others.length)].id;
+    const userIsHome = Math.random() < 0.5;
+    if (userIsHome) this.startMatch(this.S.clubId, opp, 0, 'friendly', null);
+    else this.startMatch(opp, this.S.clubId, 1, 'friendly', null);
+  }
+}
