@@ -1,7 +1,7 @@
 # كورة صوت — لعبة كورة بالصوت
 
 موقع ثابت بالكامل (HTML + CSS + JavaScript عادي، من غير أي بناء أو مكتبات برة).
-الرابط: https://ahmedkhater406.github.io/koora-sawt/
+الرابط: https://koora.ahmedkhater.us.ci/
 (الرابط القديم https://koora-sawt.surge.sh/ بيعمل تحويل للجديد)
 
 ## الملفات
