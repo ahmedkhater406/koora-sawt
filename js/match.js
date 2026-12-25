@@ -1,0 +1,487 @@
+// محرك الماتش: الدقايق، الوقت البدل، القرارات، الأهداف، الكروت، التبديلات.
+import { CLUB_BY_ID, startingEleven } from './data.js';
+import { C } from './commentary.js';
+
+const rnd = () => Math.random();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+
+function sideOf(clubId, isHome){
+  const club = CLUB_BY_ID[clubId];
+  const { xi, bench } = startingEleven(clubId);
+  return { club, xi, bench, subs: 0, goals: [], yellows: [], reds: [], isHome };
+}
+
+export class Match {
+  constructor({ homeId, awayId, userSide = 0 }){
+    this.sides = [sideOf(homeId, true), sideOf(awayId, false)];
+    this.userSide = userSide;
+    this.minute = 0;
+    this.score = [0, 0];
+    this.phase = 'first';
+    this.possession = rnd() < 0.5 ? 0 : 1;
+    this.zone = 1;
+    this.pending = null;
+    this.done = false;
+    this.events = [];
+    this.stats = { shots: [0,0], onTarget: [0,0], corners: [0,0], fouls: [0,0] };
+    this.added1 = ri(1, 3);
+    this.added2 = ri(2, 5);
+    this._saidAdded1 = false;
+    this._saidAdded2 = false;
+    this._landmarks = {};
+    this.goalCount = {};
+  }
+
+  get homeName(){ return this.sides[0].club.name; }
+  get awayName(){ return this.sides[1].club.name; }
+  get endFirst(){ return 45 + this.added1; }
+  get endSecond(){ return 90 + this.added2; }
+
+  strength(side, part){
+    const s = this.sides[side];
+    const base = part === 'att' ? s.club.att : part === 'mid' ? s.club.mid : s.club.def;
+    const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
+    const fatigue = 0.78 + 0.22 * (avgStam / 100);
+    const men = s.xi.length / 11;
+    return base * fatigue * men + (s.isHome ? 3 : 0);
+  }
+
+  player(side, role){
+    const pool = this.sides[side].xi.filter(p => p.role === role);
+    if (!pool.length) return this.sides[side].xi[0];
+    return pool[Math.floor(rnd() * pool.length)];
+  }
+
+  // اسم اللاعب: ساعات بالاسم الأول بس، عشان التعليق ما يبقاش مكرر
+  nm(p){
+    if (!p) return '';
+    const parts = p.name.split(' ');
+    return (parts.length > 1 && rnd() < 0.45) ? parts[0] : p.name;
+  }
+
+  summary(){
+    return {
+      minute: this.minute, score: this.score.slice(), possession: this.possession,
+      homeName: this.homeName, awayName: this.awayName, stats: this.stats,
+      done: this.done, phase: this.phase
+    };
+  }
+
+  _log(text){
+    this.events.push({ minute: this.minute, text });
+    if (this.events.length > 60) this.events.shift();
+  }
+
+  _clock(){
+    this.minute += ri(1, 2);
+    for (const s of this.sides){
+      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - (0.5 + rnd() * 0.8));
+    }
+  }
+
+  _flip(newPoss, zone = 0){
+    this.possession = newPoss;
+    this.zone = zone;
+  }
+
+  _flavor(){
+    const m = this.minute;
+    const diff = Math.abs(this.score[0] - this.score[1]);
+    if (m >= 80 && diff <= 1 && rnd() < 0.4) return { line: C.tension(), sound: 'tension' };
+    const mark = [15, 30, 60, 75, 85].find(v => m >= v && !this._landmarks[v]);
+    if (mark && rnd() < 0.55){
+      this._landmarks[mark] = true;
+      return { line: C.landmark(mark) };
+    }
+    if (rnd() < 0.22){
+      if (rnd() < 0.35) return { line: C.chant(this.sides[this.possession].club.short), sound: 'chant' };
+      return { line: C.atmosphere(m) };
+    }
+    return null;
+  }
+
+  next(){
+    if (this.done) return { beats: [], pending: null, done: true };
+
+    // الشوط الأول
+    if (this.phase === 'first'){
+      if (this.minute >= this.endFirst){
+        this.phase = 'half';
+        this.possession = rnd() < 0.5 ? 0 : 1;
+        this.zone = 1;
+        return { beats: [
+          { line: C.halfTime(this.homeName, this.awayName, this.score[0], this.score[1]), sound: 'halfTime' },
+          { line: `التسديدات في الشوط الأول: ${this.homeName} ${this.stats.shots[0]}، ${this.awayName} ${this.stats.shots[1]}.` }
+        ], pending: null, halftime: true };
+      }
+      if (this.minute >= 45 && !this._saidAdded1){
+        this._saidAdded1 = true;
+        return { beats: [{ line: C.added(this.added1) }], pending: null };
+      }
+    }
+    if (this.phase === 'half'){
+      this.phase = 'second';
+      this.minute = 45;
+      return { beats: [{ line: C.secondHalf(), sound: 'whistle' }], pending: null };
+    }
+    if (this.phase === 'second'){
+      if (this.minute >= this.endSecond){
+        this.done = true;
+        return { beats: [
+          { line: C.fullTime(this.homeName, this.awayName, this.score[0], this.score[1]), sound: 'fullTime' },
+          { line: `الركنيات: ${this.stats.corners[0]} مقابل ${this.stats.corners[1]}. الأخطاء: ${this.stats.fouls[0]} مقابل ${this.stats.fouls[1]}.` }
+        ], pending: null, done: true };
+      }
+      if (this.minute >= 90 && !this._saidAdded2){
+        this._saidAdded2 = true;
+        return { beats: [{ line: C.added(this.added2) }], pending: null };
+      }
+    }
+
+    this._clock();
+    const beats = [];
+    const fl = this._flavor();
+    if (fl) beats.push(fl);
+    const r = this._decide();
+    return { beats: beats.concat(r.beats), pending: r.pending };
+  }
+
+  _decide(){
+    if (this.possession === this.userSide){
+      const me = this.sides[this.userSide];
+      const p = this.player(this.userSide, this.zone >= 2 ? 'ATT' : 'MID');
+      const choices = C.attackChoices(this.nm(p), this.zone);
+      this.pending = { type: 'attack', zone: this.zone, player: p.name, choices };
+      return { beats: [{ line: this.zone >= 2
+          ? `${this.nm(p)} وصل بيه الكورة لحد المنطقة، و${me.club.short} قدام المرمى.`
+          : C.buildup(me.club.short, this.nm(p)) }],
+        pending: this.pending };
+    }
+    if (this.zone >= 1){
+      const opp = this.sides[1 - this.userSide];
+      const att = this.player(1 - this.userSide, 'ATT');
+      this.pending = { type: 'defend', player: att.name, choices: C.defendChoices(opp.club.short) };
+      return { beats: [{ line: `${this.nm(att)} بيجري بالكورة ناحية مرماك، و${opp.club.short} في هجمة.` }],
+               pending: this.pending };
+    }
+    return { beats: this._opponentBuildUp() };
+  }
+
+  _opponentBuildUp(){
+    const opp = 1 - this.userSide;
+    const me = this.userSide;
+    const p = this.player(opp, 'MID');
+    const beats = [{ line: C.buildup(this.sides[opp].club.short, this.nm(p)), sound: rnd() < 0.5 ? 'pass' : null }];
+    const pAdv = clamp(0.62 + (this.strength(opp,'mid') - this.strength(me,'mid')) / 150, 0.3, 0.9);
+    if (rnd() < pAdv){
+      this.zone = 1;
+      if (rnd() < 0.3){
+        const shooter = this.player(opp, 'ATT');
+        beats.push({ line: `${this.nm(shooter)} جرّب تسديدة من بعيد!`, sound: 'kick' });
+        this._shot(opp, shooter, 0.55, beats);
+      }
+    } else {
+      this._flip(me, 0);
+      beats.push({ line: pickOwnBallLine(this.sides[me].club.short) });
+    }
+    return beats;
+  }
+
+  choose(actionId){
+    const pend = this.pending;
+    this.pending = null;
+    if (!pend) return { beats: [], pending: null };
+    if (pend.type === 'attack') return this._attack(actionId);
+    if (pend.type === 'defend') return this._defend(actionId);
+    if (pend.type === 'penalty') return this._penalty(actionId);
+    return { beats: [], pending: null };
+  }
+
+  _attack(action){
+    const me = this.userSide, opp = 1 - me;
+    const beats = [];
+    const att = this.strength(me, 'att'), def = this.strength(opp, 'def');
+    const midA = this.strength(me, 'mid'), midD = this.strength(opp, 'mid');
+    const shooter = this.player(me, 'ATT');
+    const creator = this.player(me, 'MID');
+
+    if (action === 'shoot'){
+      beats.push({ line: `${this.nm(shooter)} بيشوط!`, sound: 'kick' });
+      return this._shot(me, shooter, this.zone >= 2 ? 1.0 : 0.6, beats);
+    }
+    if (action === 'cross'){
+      const p = clamp(0.45 + (midA - def) / 160, 0.2, 0.8);
+      if (rnd() < p){
+        beats.push({ line: `عرضية حلوة من ${this.nm(creator)} في المنطقة!`, sound: 'pass' });
+        const header = this.player(me, 'ATT');
+        beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
+        return this._shot(me, header, 0.75, beats);
+      }
+      beats.push({ line: 'العرضية طلعت ضعيفة، والدفاع شالها.', sound: 'tackle' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    if (action === 'through'){
+      const p = clamp(0.5 + (midA - def) / 150, 0.2, 0.82);
+      if (rnd() < p){
+        beats.push({ line: `تمريرة بين المدافعين، و${this.nm(shooter)} لوحده قدام المرمى!`, sound: 'pass' });
+        return this._shot(me, shooter, 1.25, beats);
+      }
+      beats.push({ line: 'التمريرة اتقطعت، والخصم خد الكورة.', sound: 'tackle' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    if (action === 'dribble'){
+      const p = clamp(0.5 + (att - def) / 150, 0.2, 0.8);
+      if (rnd() < p){
+        beats.push({ line: C.dribbleOk(this.nm(shooter)), sound: 'roll' });
+        if (this.zone >= 2) return this._shot(me, shooter, 1.1, beats);
+        this.zone = Math.min(2, this.zone + 1);
+        return { beats, pending: null };
+      }
+      if (rnd() < 0.3){
+        this.stats.fouls[opp]++;
+        beats.push({ line: C.foul(this.nm(this.player(opp,'DEF')), this.nm(shooter)), sound: 'whistle' });
+        if (this.zone >= 2 && rnd() < 0.35){
+          beats.push({ line: C.penalty(this.sides[me].club.short), sound: 'whistle' });
+          this._log('بينالتي لـ' + this.sides[me].club.short);
+          this.pendingPlayer = shooter.name;
+          this.pending = { type: 'penalty', player: shooter.name, choices: C.penaltyChoices() };
+          return { beats, pending: this.pending };
+        }
+        beats.push({ line: C.freeKick(this.sides[me].club.short) });
+        return { beats, pending: null };
+      }
+      beats.push({ line: C.dribbleBad(this.nm(shooter), this.nm(this.player(opp,'DEF'))), sound: 'tackle' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    if (action === 'forward'){
+      const p = clamp(0.62 + (midA - midD) / 170, 0.3, 0.9);
+      if (rnd() < p){
+        const to = this.player(me, 'ATT');
+        beats.push({ line: C.passOk(this.nm(creator), this.nm(to)), sound: 'pass' });
+        this.zone = Math.min(2, this.zone + 1);
+        return { beats, pending: null };
+      }
+      beats.push({ line: C.passBad(this.nm(creator), this.nm(this.player(opp,'MID'))), sound: 'tackle' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    if (action === 'long'){
+      const p = clamp(0.42 + (midA - def) / 150, 0.15, 0.75);
+      if (rnd() < p){
+        beats.push({ line: C.longOk(this.nm(shooter)), sound: 'pass' });
+        this.zone = 2;
+        return { beats, pending: null };
+      }
+      beats.push({ line: C.longBad(this.nm(this.sides[opp].xi[0])), sound: 'glove' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    beats.push({ line: 'رجّعت الكورة ورا، وبتبني من جديد.', sound: 'pass' });
+    this.zone = 0;
+    return { beats, pending: null };
+  }
+
+  _shot(side, shooter, quality, beats){
+    const opp = 1 - side;
+    const att = this.strength(side, 'att'), def = this.strength(opp, 'def');
+    let p = clamp(0.19 + (att - def) / 85, 0.07, 0.55) * quality;
+    p = clamp(p, 0.03, 0.6);
+    this.stats.shots[side]++;
+    const r = rnd();
+    const keeper = this.sides[opp].xi[0];
+    const me = this.userSide;
+
+    if (r < p){
+      this.score[side]++;
+      this.stats.onTarget[side]++;
+      const before = this.score[1 - side];
+      const scored = this.score[side];
+      const isMine = side === me;
+      const key = shooter.name;
+      this.goalCount[key] = (this.goalCount[key] || 0) + 1;
+      this.sides[side].goals.push({ minute: this.minute, scorer: shooter.name });
+      const ctx = {
+        equalizer: scored === before,
+        goAhead: scored === before + 1 && before > 0,
+        late: this.minute >= 85,
+        hatTrick: this.goalCount[key] === 3
+      };
+      const line = isMine
+        ? C.goal(this.nm(shooter), this.sides[side].club.short, this.minute, scored, before, this.sides[opp].club.short, ctx)
+        : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]);
+      this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
+      beats.push({ line, sound: 'goal', tone: 'goal' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    if (r < p + 0.24){
+      this.stats.onTarget[side]++;
+      beats.push({ line: side === me ? C.savedShot(this.nm(keeper), this.nm(shooter)) : `${this.nm(shooter)} سدد، و${this.nm(keeper)} صدّها!`, sound: 'save' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    if (r < p + 0.34){ beats.push({ line: C.post(this.nm(shooter)), sound: 'post' }); return { beats, pending: null }; }
+    if (r < p + 0.44){ beats.push({ line: C.blocked(this.nm(this.player(opp,'DEF'))), sound: 'tackle' }); this._flip(opp, 0); return { beats, pending: null }; }
+    if (r < p + 0.52){ this.stats.corners[side]++; beats.push({ line: C.corner(this.sides[side].club.short), sound: 'ooh' }); return { beats, pending: null }; }
+    beats.push({ line: C.wide(this.nm(shooter)), sound: 'ooh' });
+    this._flip(opp, 0);
+    return { beats, pending: null };
+  }
+
+  _defend(action){
+    const me = this.userSide, opp = 1 - me;
+    const beats = [];
+    const att = this.strength(opp, 'att'), def = this.strength(me, 'def');
+    const defender = this.player(me, 'DEF');
+    const attacker = this.player(opp, 'ATT');
+
+    if (action === 'press'){
+      const p = clamp(0.42 + (this.strength(me,'mid') - this.strength(opp,'mid')) / 150, 0.15, 0.75);
+      if (rnd() < p){
+        beats.push({ line: C.pressOk(this.nm(defender)), sound: 'tackle' });
+        this._flip(me, 1);
+        return { beats, pending: null };
+      }
+      beats.push({ line: C.pressBad(this.nm(attacker)), sound: 'pass' });
+      return this._opponentAttack(beats);
+    }
+    if (action === 'contain'){
+      beats.push({ line: C.containOk(this.nm(defender)) });
+      if (rnd() < 0.55){ this.zone = Math.max(0, this.zone - 1); return { beats, pending: null }; }
+      return this._opponentAttack(beats);
+    }
+    const p = clamp(0.5 + (def - att) / 150, 0.2, 0.78);
+    if (rnd() < p){
+      beats.push({ line: C.tackleOk(this.nm(defender)), sound: 'tackle' });
+      this._flip(me, 1);
+      return { beats, pending: null };
+    }
+    this.stats.fouls[me]++;
+    beats.push({ line: C.foul(this.nm(defender), this.nm(attacker)), sound: 'whistle' });
+    const cardRoll = rnd();
+    if (cardRoll < 0.16){
+      this.sides[me].yellows.push({ minute: this.minute, player: defender.name });
+      this._log(`${this.minute}′ كارت أصفر: ${defender.name}`);
+      beats.push({ line: C.yellow(this.nm(defender)), sound: 'card' });
+      if (this.sides[me].yellows.filter(y => y.player === defender.name).length >= 2){
+        this.sides[me].reds.push({ minute: this.minute, player: defender.name });
+        this.sides[me].xi = this.sides[me].xi.filter(x => x.name !== defender.name);
+        this._log(`${this.minute}′ كارت أحمر: ${defender.name}`);
+        beats.push({ line: C.red(this.nm(defender)), sound: 'card' });
+      }
+    } else if (cardRoll < 0.19){
+      this.sides[me].reds.push({ minute: this.minute, player: defender.name });
+      this.sides[me].xi = this.sides[me].xi.filter(x => x.name !== defender.name);
+      this._log(`${this.minute}′ كارت أحمر: ${defender.name}`);
+      beats.push({ line: C.red(this.nm(defender)), sound: 'card' });
+    }
+    if (this.zone >= 2 && rnd() < 0.3){
+      beats.push({ line: C.penalty(this.sides[opp].club.short), sound: 'whistle' });
+      const keeper = this.sides[me].xi[0];
+      const scored = rnd() < 0.75;
+      if (scored){
+        this.score[opp]++;
+        this.sides[opp].goals.push({ minute: this.minute, scorer: attacker.name });
+        this._log(`${this.minute}′ هدف عليك من بينالتي: ${attacker.name}`);
+        beats.push({ line: `${this.nm(attacker)} سددها ودخلت. هدف للخصم من البينالتي.`, sound: 'goal', tone: 'goal' });
+      } else {
+        beats.push({ line: `الحارس ${this.nm(keeper)} صد البينالتي!`, sound: 'save' });
+      }
+      this._flip(me, 0);
+      return { beats, pending: null };
+    }
+    return this._opponentAttack(beats);
+  }
+
+  _opponentAttack(beats){
+    const opp = 1 - this.userSide, me = this.userSide;
+    const attacker = this.player(opp, 'ATT');
+    if (this.zone < 2 && rnd() < 0.45){
+      this.zone = 2;
+      beats.push({ line: `${this.nm(attacker)} دخل المنطقة!`, sound: 'roll' });
+      return { beats, pending: null };
+    }
+    beats.push({ line: `${this.nm(attacker)} بيشوط!`, sound: 'kick' });
+    return this._shot(opp, attacker, 1.0, beats);
+  }
+
+  _penalty(action){
+    const me = this.userSide, opp = 1 - me;
+    const keeper = this.sides[opp].xi[0];
+    const shooter = this.sides[me].xi.find(p => p.name === this.pendingPlayer) || this.player(me, 'ATT');
+    this.pendingPlayer = null;
+    const beats = [];
+    const keeperGuess = ['left', 'center', 'right'][Math.floor(rnd() * 3)];
+    const mySide = action.replace('pen-', '');
+    const onTarget = rnd() < 0.88;
+    if (!onTarget){ beats.push({ line: C.penOut(), sound: 'ooh' }); this._flip(opp, 0); return { beats, pending: null }; }
+    if (keeperGuess === mySide && rnd() < 0.8){
+      beats.push({ line: C.penMiss(this.nm(keeper)), sound: 'save' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    this.score[me]++;
+    this.sides[me].goals.push({ minute: this.minute, scorer: shooter.name });
+    this.goalCount[shooter.name] = (this.goalCount[shooter.name] || 0) + 1;
+    this._log(`${this.minute}′ هدف من بينالتي: ${shooter.name}`);
+    beats.push({ line: C.penGoal(this.nm(shooter)), sound: 'goal', tone: 'goal' });
+    this._flip(opp, 0);
+    return { beats, pending: null };
+  }
+
+  substitute(outName, inName){
+    const s = this.sides[this.userSide];
+    if (s.subs >= 3) return { ok: false, msg: 'خلصت التبديلات التلاتة.' };
+    const outP = s.xi.find(p => p.name === outName);
+    const inIdx = s.bench.findIndex(p => p.name === inName);
+    if (!outP || inIdx < 0) return { ok: false, msg: 'مش لاقي اللاعبين دول.' };
+    const inP = s.bench.splice(inIdx, 1)[0];
+    s.xi = s.xi.filter(p => p.name !== outName);
+    s.xi.push(inP);
+    s.subs++;
+    this._log(`${this.minute}′ تبديل: ${inP.name} دخل مكان ${outP.name}`);
+    return { ok: true, msg: C.sub(outP.name, inP.name) };
+  }
+
+  manOfTheMatch(){
+    let best = null;
+    for (const s of this.sides){
+      for (const g of s.goals){
+        const n = (best && best.goals || 0);
+        const cur = s.goals.filter(x => x.scorer === g.scorer).length;
+        if (!best || cur > best.goals) best = { name: g.scorer, goals: cur, club: s.club.name };
+      }
+    }
+    return best;
+  }
+
+  topScorer(){
+    let name = null, n = 0;
+    for (const k of Object.keys(this.goalCount)){
+      if (this.goalCount[k] > n){ n = this.goalCount[k]; name = k; }
+    }
+    return name ? { name, goals: n } : null;
+  }
+}
+
+function pickOwnBallLine(short){
+  const lines = [
+    'الكورة وصلتلك في النص. خد بالك.',
+    `${short} خد الكورة تاني، واللعب بيكمل.`,
+    'الكورة بقت في رجلك، والفرصة قدامك.'
+  ];
+  return lines[Math.floor(Math.random() * lines.length)];
+}
+
+export function quickSim(homeId, awayId){
+  const h = CLUB_BY_ID[homeId], a = CLUB_BY_ID[awayId];
+  const hPow = (h.att + h.mid) / 2 + 4, aPow = (a.att + a.mid) / 2;
+  const hExp = 1.35 * Math.pow(hPow / a.def, 1.9);
+  const aExp = 1.1 * Math.pow(aPow / h.def, 1.9);
+  const pois = (lam) => { let L = Math.exp(-lam), k = 0, p = 1; do { k++; p *= rnd(); } while (p > L); return k - 1; };
+  return { home: Math.min(6, pois(hExp)), away: Math.min(6, pois(aExp)) };
+}
