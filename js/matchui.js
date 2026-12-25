@@ -1,5 +1,5 @@
 // حلقة الماتش: التعليق، الأصوات، القرارات، والحفظ بعد الماتش.
-import { CLUB_BY_ID } from './data.js';
+import { CLUB_BY_ID, STYLE_TEXT, styleOf } from './data.js';
 import { Match } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -25,6 +25,10 @@ export function installMatchUI(Game){
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
     await this.narr.say(`الملعب: ${hc.stadium}.`);
+    const oppId = this.M.userSide === 0 ? awayId : homeId;
+    const oppClub = CLUB_BY_ID[oppId];
+    const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
+    await this.narr.say(C.scout(oppClub.name, st.name, st.note));
     this.sound.whistle();
     await this.narr.say('صافرة البداية!');
     this.loop();
@@ -115,6 +119,7 @@ export function installMatchUI(Game){
     const r = this.M.choose(id);
     await this.playBeats(r.beats);
     this.updateScoreline();
+    if (r.openLineup){ this.showLineup(); return; }
     if (r.pending){ this.renderActions(r.pending); return; }
     this.loop();
   };
@@ -170,7 +175,9 @@ export function installMatchUI(Game){
 
   Game.prototype.sayStatus = function(){
     if (!this.M){ this.narr.say('مفيش ماتش شغال.'); return; }
-    const line = statusLine(this.M.summary());
+    const oppId = this.M.userSide === 0 ? this.M.sides[1].club.id : this.M.sides[0].club.id;
+    const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
+    const line = statusLine(this.M.summary()) + ` الخصم بيلعب ${st.name}.`;
     $('#match-last').textContent = line;
     this.narr.say(line);
   };
