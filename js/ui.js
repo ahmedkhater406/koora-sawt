@@ -5,6 +5,7 @@ import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 
 const $ = sel => document.querySelector(sel);
+const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
 export class Game {
@@ -189,6 +190,15 @@ export class Game {
         body.appendChild(el('p', null, `الخصم ${CLUB_BY_ID[oppId].name} بيلعب ${st.name}: ${st.note}.`));
         const pos = L.tableFor(league).findIndex(r => r.id === this.S.clubId) + 1;
         body.appendChild(el('p', null, `فريقك في المركز ${pos} في الدوري.`));
+        const form = L.formFor(league, this.S.clubId, 5);
+        if (form.length) body.appendChild(el('p', null, `آخر ${form.length} ماتشات: ${L.formText(form)}.`));
+        const stk = L.streakFor(league, this.S.clubId);
+        if (stk && stk.count >= 2){
+          const word = stk.result === 'W' ? 'فوز' : stk.result === 'L' ? 'خسارة' : 'تعادل';
+          body.appendChild(el('p', null, `${stk.count} ${word} على التوالي.`));
+        }
+        const oppForm = L.formFor(league, oppIdSafe(this, fx), 5);
+        if (oppForm.length) body.appendChild(el('p', null, `آخر ماتشات الخصم: ${L.formText(oppForm)}.`));
       }
     }
     if (this.S.history && this.S.history.length){
@@ -209,7 +219,7 @@ export class Game {
     const cap = el('caption', null, 'ترتيب الدوري');
     table.appendChild(cap);
     const head = el('tr');
-    ['#', 'الفريق', 'لعب', 'فوز', 'تعادل', 'خسارة', 'أهداف', 'نقاط'].forEach((h, i) => {
+    ['#', 'الفريق', 'لعب', 'فوز', 'تعادل', 'خسارة', 'أهداف', 'آخر 5', 'نقاط'].forEach((h, i) => {
       const th = el('th', null, h); th.scope = 'col'; head.appendChild(th);
     });
     const thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
@@ -217,7 +227,8 @@ export class Game {
     t.forEach((r, i) => {
       const tr = el('tr');
       if (r.id === this.S.clubId) tr.className = 'me';
-      [String(i + 1), r.name, String(r.p), String(r.w), String(r.d), String(r.l), `${r.gf}-${r.ga}`, String(r.pts)]
+      const form = L.formShort(L.formFor(this.S.league, r.id, 5)) || '—';
+      [String(i + 1), r.name, String(r.p), String(r.w), String(r.d), String(r.l), `${r.gf}-${r.ga}`, form, String(r.pts)]
         .forEach(v => tr.appendChild(el('td', null, v)));
       tb.appendChild(tr);
     });
