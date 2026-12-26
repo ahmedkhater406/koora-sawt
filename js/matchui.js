@@ -14,6 +14,8 @@ export function installMatchUI(Game){
     this.M = new Match({ homeId, awayId, userSide });
     this.mode = mode;
     this.fixture = fixture;
+    this.userSide = userSide;
+    this.saveMatch();
     this.paused = false;
     this.lastLines = [];
     await this.sound.unlock();
@@ -61,6 +63,44 @@ export function installMatchUI(Game){
     this.loop();
   };
 
+  Game.prototype.saveMatch = function(){
+    if (!this.M){ this.S.match = null; L.save(this.S); return; }
+    this.S.match = {
+      mode: this.mode,
+      userSide: this.M.userSide,
+      fixture: this.fixture ? { home: this.fixture.home, away: this.fixture.away, round: this.fixture.round || null, stage: this.fixture.stage || null } : null,
+      state: this.M.toJSON()
+    };
+    L.save(this.S);
+  };
+
+  Game.prototype.resumeMatch = function(){
+    const saved = this.S.match;
+    if (!saved || !saved.state){ this.renderHome(); return; }
+    const m = Match.fromJSON(saved.state);
+    if (!m){ this.S.match = null; L.save(this.S); this.renderHome(); return; }
+    this.M = m;
+    this.mode = saved.mode || 'friendly';
+    this.paused = false;
+    this.overlay = false;
+    this.userSide = m.userSide;
+    // رجّع الماتش للبطولة لو كان تابع لها
+    this.fixture = null;
+    if (saved.fixture && this.mode === 'league' && this.S.league){
+      this.fixture = this.S.league.fixtures.find(f => f.round === saved.fixture.round && f.home === saved.fixture.home && f.away === saved.fixture.away) || null;
+    } else if (saved.fixture && this.mode === 'cup' && this.S.cup){
+      this.fixture = this.S.cup.ties.find(t => t.stage === saved.fixture.stage && t.home === saved.fixture.home && t.away === saved.fixture.away) || null;
+    }
+    this.sound.unlock();
+    this.sound.startCrowd();
+    this.updateScoreline();
+    const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false;
+    this.show('match', { focus: false });
+    this.narr.say(`كمّلنا الماتش من الدقيقة ${m.minute}. النتيجة ${m.homeName} ${m.score[0]} مقابل ${m.score[1]} ${m.awayName}.`);
+    if (m.pending) this.renderActions(m.pending);
+    else this.loop();
+  };
+
   Game.prototype.updateScoreline = function(){
     if (!this.M) return;
     const m = this.M;
@@ -90,6 +130,7 @@ export function installMatchUI(Game){
       const r = this.M.next();
       await this.playBeats(r.beats);
       this.updateScoreline();
+      this.saveMatch();
       if (this.M.done) break;
       if (this.overlay){ this.busy = false; this.pending = r.pending || null; return; }
       if (r.pending){ this.busy = false; this.renderActions(r.pending); return; }
@@ -148,6 +189,7 @@ export function installMatchUI(Game){
     const r = this.M.choose(id);
     await this.playBeats(r.beats);
     this.updateScoreline();
+    this.saveMatch();
     if (r.openLineup){ this.showLineup(); return; }
     if (r.pending){ this.renderActions(r.pending); return; }
     this.loop();
@@ -270,6 +312,7 @@ export function installMatchUI(Game){
   Game.prototype.quitMatch = async function(){
     if (!this.M) return;
     this.overlay = false; this.paused = false;
+    this.S.match = null; L.save(this.S);
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
     const name = 'الماتش';
     this.M = null;
@@ -284,6 +327,7 @@ export function installMatchUI(Game){
     const m = this.M;
     if (!m) return;
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
+    this.S.match = null; L.save(this.S);
     this.sound.stopCrowd();
     const sh = m.score[0], sa = m.score[1];
     // تسجيل النتيجة
