@@ -1,6 +1,6 @@
 // محرك الماتش: الدقايق، الوقت البدل، القرارات، الأهداف، الكروت، التبديلات.
 import { CLUB_BY_ID, startingEleven, styleOf } from './data.js';
-import { C } from './commentary.js';
+import { C, resetCommentary } from './commentary.js';
 
 const rnd = () => Math.random();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -32,6 +32,7 @@ export class Match {
     this._saidAdded2 = false;
     this._landmarks = {};
     this.goalCount = {};
+    resetCommentary();
   }
 
   get homeName(){ return this.sides[0].club.name; }
@@ -331,9 +332,9 @@ export class Match {
 
     if (r < p){
       if (rnd() < 0.09){
-        beats.push({ line: C.varCheck(), sound: 'ooh' });
+        beats.push({ line: C.varCheck(), sound: 'ooh', pause: 600 });
         if (rnd() < 0.45){
-          beats.push({ line: C.varNoGoal(this.nm(shooter)), sound: 'boo' });
+          beats.push({ line: C.varNoGoal(this.nm(shooter)), sound: 'boo', pause: 900 });
           this._flip(opp, 0);
           return { beats, pending: null };
         }
@@ -357,7 +358,7 @@ export class Match {
         ? C.goal(this.nm(shooter), this.sides[side].club.short, this.minute, scored, before, this.sides[opp].club.short, ctx)
         : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]);
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
-      beats.push({ line, sound: 'goal', tone: 'goal' });
+      beats.push({ line, sound: 'goal', tone: 'goal', pause: 350, ring: 1400 });
       this._flip(opp, 0);
       return { beats, pending: null };
     }
