@@ -176,7 +176,7 @@ export class Game {
       if (league.round > league.totalRounds){
         const t = L.tableFor(league);
         body.appendChild(el('p', 'card', `الدوري خلص. البطل: ${t[0].name}. فريقك خلص في المركز ${t.findIndex(r => r.id === this.S.clubId) + 1}.`));
-        $('#btn-play-fixture').disabled = true; $('#btn-sim-fixture').disabled = true;
+        $('#btn-play-fixture').hidden = true; $('#btn-sim-fixture').hidden = true;
         const mine = t.find(r => r.id === this.S.clubId);
         if (mine){
           body.appendChild(el('p', null, `موسمك: ${mine.w} فوز، ${mine.d} تعادل، ${mine.l} خسارة. سجلت ${mine.gf} وجالك ${mine.ga}.`));
