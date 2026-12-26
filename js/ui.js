@@ -177,6 +177,12 @@ export class Game {
         const t = L.tableFor(league);
         body.appendChild(el('p', 'card', `الدوري خلص. البطل: ${t[0].name}. فريقك خلص في المركز ${t.findIndex(r => r.id === this.S.clubId) + 1}.`));
         $('#btn-play-fixture').disabled = true; $('#btn-sim-fixture').disabled = true;
+        const mine = t.find(r => r.id === this.S.clubId);
+        if (mine){
+          body.appendChild(el('p', null, `موسمك: ${mine.w} فوز، ${mine.d} تعادل، ${mine.l} خسارة. سجلت ${mine.gf} وجالك ${mine.ga}.`));
+          const top = Object.keys(this.S.scorers || {}).map(n => ({ n, ...this.S.scorers[n] })).sort((a, b) => b.goals - a.goals)[0];
+          if (top) body.appendChild(el('p', null, `هداف الموسم: ${top.n} بـ${top.goals} هدف.`));
+        }
         const nb = el('button', 'big', 'ابدأ موسم جديد');
         nb.type = 'button';
         nb.addEventListener('click', () => { this.S.league = L.newLeague(); L.save(this.S); this.renderLeague(); });
@@ -208,7 +214,15 @@ export class Game {
       this.S.history.slice(-5).reverse().forEach(t => ul.appendChild(el('li', null, t)));
       body.appendChild(ul);
     }
-    this.show('league', { speak: 'البطولة. اختار من الأزرار اللي تحت.' });
+    const done = !isCup && this.S.league.round > this.S.league.totalRounds;
+    if (done){
+      const t2 = L.tableFor(this.S.league);
+      const mine2 = t2.find(r => r.id === this.S.clubId);
+      this.show('league', { focus: true });
+      if (mine2) this.narr.say(C.seasonSummary(t2[0].name, t2.findIndex(r => r.id === this.S.clubId) + 1, mine2.w, mine2.d, mine2.l, mine2.gf, mine2.ga));
+    } else {
+      this.show('league', { speak: 'البطولة. اختار من الأزرار اللي تحت.' });
+    }
   }
 
   showStandings(){
