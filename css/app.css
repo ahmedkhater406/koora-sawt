@@ -66,7 +66,8 @@ button:disabled{opacity:.45; cursor:not-allowed}
 .last-line{color:var(--ink-dim); font-size:1rem; min-height:1.4rem}
 table{width:100%; border-collapse:collapse; margin:.8rem 0; font-size:1rem}
 caption{text-align:start; font-weight:800; padding:.3rem 0; font-size:1.1rem}
-th,td{border-bottom:1px solid var(--line); padding:.45rem .35rem; text-align:center}
+th,td{border-bottom:1px solid var(--line); padding:.45rem .3rem; text-align:center; white-space:nowrap}
+.table-wrap{overflow-x:auto; -webkit-overflow-scrolling:touch; margin:.6rem 0}
 th{color:var(--ink-dim); font-weight:700}
 th:first-child, td:first-child{text-align:start}
 tr.me td{background:rgba(61,220,132,.12); font-weight:800}
