@@ -118,6 +118,37 @@ export function tableFor(league){
     y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.name.localeCompare(y.name, 'ar'));
 }
 
+// آخر نتايج فريق: W فوز، D تعادل، L خسارة (الأحدث في الآخر)
+export function formFor(league, clubId, n = 5){
+  const played = league.fixtures
+    .filter(f => f.hs !== null && (f.home === clubId || f.away === clubId))
+    .sort((a, b) => a.round - b.round);
+  return played.slice(-n).map(f => {
+    const isHome = f.home === clubId;
+    const gf = isHome ? f.hs : f.as, ga = isHome ? f.as : f.hs;
+    return gf > ga ? 'W' : gf < ga ? 'L' : 'D';
+  });
+}
+
+export function streakFor(league, clubId){
+  const all = formFor(league, clubId, 99);
+  if (!all.length) return null;
+  const last = all[all.length - 1];
+  let n = 1;
+  for (let i = all.length - 2; i >= 0; i--){ if (all[i] === last) n++; else break; }
+  return { result: last, count: n };
+}
+
+export function formText(form){
+  const map = { W: 'فوز', D: 'تعادل', L: 'خسارة' };
+  return form.map(r => map[r]).join('، ');
+}
+
+export function formShort(form){
+  const map = { W: 'ف', D: 'ت', L: 'خ' };
+  return form.map(r => map[r]).join(' ');
+}
+
 export function cupOpponent(cup, clubId){
   return cup.ties.find(t => t.winner === null && (t.home === clubId || t.away === clubId)) || null;
 }
