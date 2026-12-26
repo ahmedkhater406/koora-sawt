@@ -29,6 +29,12 @@ export function installMatchUI(Game){
     const oppClub = CLUB_BY_ID[oppId];
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     await this.narr.say(C.scout(oppClub.name, st.name, st.note));
+    if (this.S.league && this.mode === 'league'){
+      const of = L.formFor(this.S.league, oppId, 5);
+      const mf = L.formFor(this.S.league, this.S.clubId, 5);
+      if (mf.length) await this.narr.say(`آخر ماتشاتك: ${L.formText(mf)}.`);
+      if (of.length) await this.narr.say(`آخر ماتشات ${oppClub.short}: ${L.formText(of)}.`);
+    }
     this.sound.whistle();
     await this.narr.say('صافرة البداية!');
     this.loop();
@@ -42,7 +48,7 @@ export function installMatchUI(Game){
 
   Game.prototype.playBeats = async function(beats){
     for (const b of (beats || [])){
-      if (b.sound && typeof this.sound[b.sound] === 'function'){ try { this.sound[b.sound](); } catch(e){} }
+      if (b.sound && typeof this.sound[b.sound] === 'function'){ try { this.sound[b.sound](b.soundArg); } catch(e){} }
       if (b.line){
         this.lastLines = this.lastLines.concat(b.line).slice(-3);
         $('#match-last').textContent = b.line;
@@ -289,6 +295,13 @@ export function installMatchUI(Game){
     const extra = drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.');
     await this.narr.say(`خلص الماتش. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. ${extra}`);
     await this.narr.say(`التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}. الركنيات: ${m.stats.corners[0]} مقابل ${m.stats.corners[1]}.`);
+    if (this.mode === 'league' && this.S.league){
+      const stk = L.streakFor(this.S.league, this.S.clubId);
+      if (stk && stk.count >= 2){
+        const word = stk.result === 'W' ? 'فوز' : stk.result === 'L' ? 'خسارة' : 'تعادل';
+        await this.narr.say(`بقى عندك ${stk.count} ${word} على التوالي.`);
+      }
+    }
 
     const box = $('#match-actions');
     box.innerHTML = '';
