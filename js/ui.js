@@ -152,7 +152,14 @@ export class Game {
       const cup = this.S.cup;
       if (cup.done){
         const champ = CLUB_BY_ID[cup.champion];
-        body.appendChild(el('p', 'card', `الكأس خلص. البطل: ${champ ? champ.name : ''}. تقدر تبدأ كأس جديد.`));
+        const iWonCup = cup.champion === this.S.clubId;
+        body.appendChild(el('p', 'card', iWonCup
+          ? `كسبت كأس النيل! البطل: ${champ ? champ.name : ''}. مبروك.`
+          : `الكأس خلص. البطل: ${champ ? champ.name : ''}. تقدر تبدأ كأس جديد.`));
+        if (iWonCup){
+          try { this.sound.goal(); this.sound.chant(champ.chant); } catch(e){}
+          this.narr.say(C.trophy(champ.name));
+        }
         $('#btn-play-fixture').hidden = true; $('#btn-sim-fixture').hidden = true;
         const nb = el('button', 'big', 'ابدأ كأس جديد');
         nb.type = 'button';
