@@ -1,5 +1,5 @@
 // حلقة الماتش: التعليق، الأصوات، القرارات، والحفظ بعد الماتش.
-import { CLUB_BY_ID, STYLE_TEXT, styleOf } from './data.js';
+import { CLUB_BY_ID, STYLE_TEXT, styleOf, starOf } from './data.js';
 import { Match } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -12,6 +12,7 @@ export function installMatchUI(Game){
 
   Game.prototype.startMatch = async function(homeId, awayId, userSide, mode, fixture){
     this.M = new Match({ homeId, awayId, userSide });
+    this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
     this.fixture = fixture;
     this.userSide = userSide;
@@ -52,6 +53,8 @@ export function installMatchUI(Game){
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     await this.narr.say(C.scout(oppClub.name, st.name, st.note));
     if (oppClub.identity) await this.narr.say(oppClub.identity);
+    const star = starOf(oppId);
+    if (star) await this.narr.say(`نجم ${oppClub.short}: ${star.name}. خد بالك منه.`);
     if (this.S.league && this.mode === 'league'){
       const of = L.formFor(this.S.league, oppId, 5);
       const mf = L.formFor(this.S.league, this.S.clubId, 5);
@@ -419,6 +422,11 @@ export function installMatchUI(Game){
       { value: 'tts', label: 'صوت اللعبة' },
       { value: 'sr', label: 'قارئ الشاشة' }
     ], S.mode, async v => { S.mode = v; this.narr.setMode(v); await this.sound.unlock(); this.narr.say('تم.'); });
+    mkGroup('مستوى الصعوبة', [
+      { value: 'easy', label: 'سهل' },
+      { value: 'normal', label: 'متوسط' },
+      { value: 'hard', label: 'صعب' }
+    ], S.difficulty || 'normal', async v => { S.difficulty = v; this.narr.say('مستوى الصعوبة اتغير.'); });
     mkGroup('سرعة الكلام', [
       { value: 0.85, label: 'بطيء' },
       { value: 1.0, label: 'عادي' },
