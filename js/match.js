@@ -222,6 +222,8 @@ export class Match {
     if (pend.type === 'attack') return this._attack(actionId);
     if (pend.type === 'defend') return this._defend(actionId);
     if (pend.type === 'penalty') return this._penalty(actionId);
+    if (pend.type === 'freekick') return this._freeKick(actionId);
+    if (pend.type === 'corner') return this._corner(actionId);
     if (pend.type === 'injury'){
       if (actionId === 'sub-injured') return { beats: [], pending: null, openLineup: true };
       return { beats: [{ line: C.injuryStay(pend.player) }], pending: null };
@@ -282,7 +284,8 @@ export class Match {
           return { beats, pending: this.pending };
         }
         beats.push({ line: C.freeKick(this.sides[me].club.short) });
-        return { beats, pending: null };
+        this.pending = { type: 'freekick', player: shooter.name, choices: C.freekickChoices() };
+        return { beats, pending: this.pending };
       }
       beats.push({ line: C.dribbleBad(this.nm(shooter), this.nm(this.player(opp,'DEF'))), sound: 'tackle' });
       this._flip(opp, 0);
@@ -366,7 +369,15 @@ export class Match {
     }
     if (r < p + 0.34){ beats.push({ line: C.post(this.nm(shooter)), sound: 'post' }); return { beats, pending: null }; }
     if (r < p + 0.44){ beats.push({ line: C.blocked(this.nm(this.player(opp,'DEF'))), sound: 'tackle' }); this._flip(opp, 0); return { beats, pending: null }; }
-    if (r < p + 0.52){ this.stats.corners[side]++; beats.push({ line: C.corner(this.sides[side].club.short), sound: 'ooh' }); return { beats, pending: null }; }
+    if (r < p + 0.52){
+      this.stats.corners[side]++;
+      beats.push({ line: C.corner(this.sides[side].club.short), sound: 'ooh' });
+      if (side === me){
+        this.pending = { type: 'corner', choices: C.cornerChoices() };
+        return { beats, pending: this.pending };
+      }
+      return { beats, pending: null };
+    }
     beats.push({ line: C.wide(this.nm(shooter)), sound: 'ooh' });
     this._flip(opp, 0);
     return { beats, pending: null };
@@ -447,6 +458,50 @@ export class Match {
     }
     beats.push({ line: `${this.nm(attacker)} بيشوط!`, sound: 'kick' });
     return this._shot(opp, attacker, 1.0, beats);
+  }
+
+  _freeKick(action){
+    const me = this.userSide, opp = 1 - me;
+    const beats = [];
+    const shooter = this.sides[me].xi.find(p => p.name === this.pendingPlayer) || this.player(me, 'ATT');
+    this.pendingPlayer = null;
+    if (action === 'fk-shoot'){
+      beats.push({ line: `${this.nm(shooter)} بيحط الكورة وبيشوطها مباشرة!`, sound: 'kick' });
+      return this._shot(me, shooter, 0.85, beats);
+    }
+    if (action === 'fk-cross'){
+      const header = this.player(me, 'ATT');
+      beats.push({ line: `عرضية من الفاول في المنطقة!`, sound: 'pass' });
+      if (rnd() < 0.5){
+        beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
+        return this._shot(me, header, 0.85, beats);
+      }
+      beats.push({ line: C.cornerCleared(), sound: 'tackle' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    beats.push({ line: C.fkShort(), sound: 'pass' });
+    this.zone = 2;
+    return { beats, pending: null };
+  }
+
+  _corner(action){
+    const me = this.userSide, opp = 1 - me;
+    const beats = [];
+    if (action === 'ck-lift'){
+      const header = this.player(me, 'ATT');
+      beats.push({ line: `الكورة مرفوعة في المنطقة... ${this.nm(header)} بيطلع لها!`, sound: 'pass' });
+      if (rnd() < 0.42){
+        beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
+        return this._shot(me, header, 0.85, beats);
+      }
+      beats.push({ line: C.cornerCleared(), sound: 'tackle' });
+      this._flip(opp, 0);
+      return { beats, pending: null };
+    }
+    beats.push({ line: C.cornerShort(), sound: 'pass' });
+    this.zone = 2;
+    return { beats, pending: null };
   }
 
   _penalty(action){
