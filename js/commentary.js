@@ -2,11 +2,27 @@
 // pickFresh بيمنع تكرار نفس الجملة ورا بعضها.
 
 const lastUsed = new Map();
+const usedThisMatch = new Map();
+
+// بيتنادى في أول كل ماتش عشان الجُمل ما تتكررش في نفس الماتش
+export function resetCommentary(){
+  lastUsed.clear();
+  usedThisMatch.clear();
+}
+
 function pickFresh(key, arr){
   const last = lastUsed.get(key);
-  const pool = arr.length > 1 ? arr.filter(x => x !== last) : arr;
+  let used = usedThisMatch.get(key);
+  if (!used){ used = new Set(); usedThisMatch.set(key, used); }
+  let pool = arr.filter(x => x !== last && !used.has(x));
+  if (!pool.length){
+    used.clear();
+    pool = arr.filter(x => x !== last);
+  }
+  if (!pool.length) pool = arr.slice();
   const chosen = pool[Math.floor(Math.random() * pool.length)];
   lastUsed.set(key, chosen);
+  used.add(chosen);
   return chosen;
 }
 const pick = arr => pickFresh('g' + Math.random(), arr);
