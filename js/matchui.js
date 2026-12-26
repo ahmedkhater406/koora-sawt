@@ -49,6 +49,7 @@ export function installMatchUI(Game){
     const oppClub = CLUB_BY_ID[oppId];
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     await this.narr.say(C.scout(oppClub.name, st.name, st.note));
+    if (oppClub.identity) await this.narr.say(oppClub.identity);
     if (this.S.league && this.mode === 'league'){
       const of = L.formFor(this.S.league, oppId, 5);
       const mf = L.formFor(this.S.league, this.S.clubId, 5);
