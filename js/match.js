@@ -1,5 +1,5 @@
 // محرك الماتش: الدقايق، الوقت البدل، القرارات، الأهداف، الكروت، التبديلات.
-import { CLUB_BY_ID, startingEleven, styleOf } from './data.js';
+import { CLUB_BY_ID, startingEleven, styleOf, starOf } from './data.js';
 import { C, resetCommentary } from './commentary.js';
 
 const rnd = () => Math.random();
@@ -16,6 +16,8 @@ export class Match {
   constructor({ homeId, awayId, userSide = 0 }){
     this.sides = [sideOf(homeId, true), sideOf(awayId, false)];
     this.styles = [styleOf(homeId), styleOf(awayId)];
+    this.stars = [starOf(homeId), starOf(awayId)];
+    this.difficulty = 'normal';
     this.userSide = userSide;
     this.minute = 0;
     this.score = [0, 0];
@@ -42,6 +44,9 @@ export class Match {
 
   strength(side, part){
     const s = this.sides[side];
+    let diff = 1;
+    if (this.difficulty === 'easy') diff = side === this.userSide ? 1.08 : 0.94;
+    else if (this.difficulty === 'hard') diff = side === this.userSide ? 0.92 : 1.08;
     let base = part === 'att' ? s.club.att : part === 'mid' ? s.club.mid : s.club.def;
     const st = this.styles[side];
     if (st === 'attacking') base += part === 'att' ? 4 : (part === 'def' ? -3 : 0);
@@ -50,7 +55,7 @@ export class Match {
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
     const fatigue = 0.78 + 0.22 * (avgStam / 100);
     const men = s.xi.length / 11;
-    return base * fatigue * men + (s.isHome ? 3 : 0);
+    return base * diff * fatigue * men + (s.isHome ? 3 : 0);
   }
 
   player(side, role){
@@ -354,9 +359,11 @@ export class Match {
         late: this.minute >= 85,
         hatTrick: this.goalCount[key] === 3
       };
-      const line = isMine
+      const isStar = this.stars[side] && this.stars[side].name === shooter.name;
+      let line = isMine
         ? C.goal(this.nm(shooter), this.sides[side].club.short, this.minute, scored, before, this.sides[opp].club.short, ctx)
         : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]);
+      if (isStar) line += ' نجم الفريق بيسجل.';
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
       beats.push({ line, sound: 'goal', tone: 'goal', pause: 350, ring: 1400 });
       this._flip(opp, 0);
@@ -545,7 +552,7 @@ export class Match {
 
   toJSON(){
     return {
-      v: 1,
+      v: 1, difficulty: this.difficulty,
       minute: this.minute, score: this.score, phase: this.phase,
       possession: this.possession, zone: this.zone, done: this.done,
       stats: this.stats, styles: this.styles,
@@ -568,6 +575,7 @@ export class Match {
     if (!data || data.v !== 1) return null;
     const home = data.sides[0], away = data.sides[1];
     const m = new Match({ homeId: home.clubId, awayId: away.clubId, userSide: data.userSide });
+    m.difficulty = data.difficulty || 'normal';
     m.minute = data.minute; m.score = data.score.slice(); m.phase = data.phase;
     m.possession = data.possession; m.zone = data.zone; m.done = data.done;
     m.stats = data.stats; m.styles = data.styles;
