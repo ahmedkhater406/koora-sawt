@@ -43,6 +43,7 @@ export class Game {
     $('#btn-mode-sr').addEventListener('click', () => this._setMode('sr'));
     $('#btn-mode-tts').addEventListener('click', () => this._setMode('tts'));
     $('#btn-quick').addEventListener('click', () => this.startFriendly());
+    $('#btn-resume').addEventListener('click', () => this.resumeMatch());
     $('#btn-league').addEventListener('click', () => this.openLeague('league'));
     $('#btn-cup').addEventListener('click', () => this.openLeague('cup'));
     $('#btn-change-club').addEventListener('click', () => this.renderClubs());
@@ -114,7 +115,7 @@ export class Game {
       else this.show('welcome', { focus: true });
       return;
     }
-    this.show('home');
+    this.renderHome();
   }
 
   // ---------- اختيار الفريق ----------
@@ -146,6 +147,16 @@ export class Game {
     const c = CLUB_BY_ID[this.S.clubId];
     const line = c ? `فريقك: ${c.name} (${c.nick}). ملعبك: ${c.stadium}.` : 'لسه مختارتش فريق.';
     $('#home-club-line').textContent = line;
+    const rb = $('#btn-resume');
+    if (rb){
+      const has = !!(this.S.match && this.S.match.state);
+      rb.hidden = !has;
+      if (has){
+        const st = this.S.match.state;
+        const hn = st.sides[0].clubId, an = st.sides[1].clubId;
+        rb.textContent = `كمّل الماتش اللي وقفته (${(CLUB_BY_ID[hn]||{}).short || ''} ${st.score[0]} - ${st.score[1]} ${(CLUB_BY_ID[an]||{}).short || ''}، الدقيقة ${st.minute})`;
+      }
+    }
     this.show('home', { speak: null });
     this.announce(line);
   }
