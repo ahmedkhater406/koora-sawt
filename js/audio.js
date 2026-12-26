@@ -236,8 +236,29 @@ export class Sound {
     this._noiseBurst({ dur: 1.2, type: 'bandpass', freq: 1200, q: 0.7, gain: 0.1, delay: 0.3 });
   }
 
-  chant(){
+  chant(kind = 'drums'){
     this.crowdSwell(0.42, 3.6);
+    if (kind === 'clap'){
+      for (let i = 0; i < 10; i++){
+        this._noiseBurst({ dur: 0.05, type: 'bandpass', freq: 1800, q: 2, gain: 0.2, delay: i * 0.22 });
+      }
+      this._tone({ freq: 320, dur: 0.2, type: 'triangle', gain: 0.08, delay: 0.1 });
+      return;
+    }
+    if (kind === 'horns'){
+      [150, 190, 226].forEach((f, i) => {
+        this._tone({ freq: f, slideTo: f * 1.05, dur: 1.2, type: 'sawtooth', gain: 0.1 / (i + 1), delay: i * 0.06 });
+      });
+      this.drum(4, 0.45);
+      return;
+    }
+    if (kind === 'whistle'){
+      for (let i = 0; i < 4; i++){
+        this._tone({ freq: 2100 + i * 60, dur: 0.28, type: 'sine', gain: 0.1, vibrato: 26, delay: i * 0.3 });
+      }
+      this.crowdSwell(0.36, 3);
+      return;
+    }
     this.drum(6, 0.33);
     for (let i = 0; i < 5; i++){
       this._noiseBurst({ dur: 0.2, type: 'bandpass', freq: 760, q: 1.6, gain: 0.16, delay: i * 0.36 });
