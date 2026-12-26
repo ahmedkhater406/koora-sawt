@@ -387,8 +387,8 @@ export const C = {
     `النتيجة متعادلة، ومفيش وقت زيادة. ركلات الترجيح بين ${home} و${away}.`,
     `تعادل، والكأس محتاج فايز. يلا نروح للركلات الترجيح.`
   ]),
-  shootoutScore: (myName, myG, oppName, opG, kickNo) =>
-    `الترجيح: ${myName} ${myG} مقابل ${opG} ${oppName}. الركلة رقم ${kickNo}.`,
+  shootoutScore: (myName, myG, oppName, opG, kickNo, mine) =>
+    `الترجيح: ${myName} ${myG} مقابل ${opG} ${oppName}. ${mine ? 'ركلتك' : 'ركلة الخصم'} رقم ${kickNo}.`,
   shootoutMyTurn: (player, hint) => pickFresh('soMy', [
     `${player} بيحط الكورة على النقطة، والحارس واقف على الخط. ${hint} سدد فين؟`,
     `${player} بياخد نفسه. جمهورك واقف. ${hint} اختار اتجاه التسديدة.`,
