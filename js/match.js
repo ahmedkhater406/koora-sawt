@@ -543,6 +543,46 @@ export class Match {
     return { ok: true, msg: C.sub(outP.name, inP.name) };
   }
 
+  toJSON(){
+    return {
+      v: 1,
+      minute: this.minute, score: this.score, phase: this.phase,
+      possession: this.possession, zone: this.zone, done: this.done,
+      stats: this.stats, styles: this.styles,
+      added1: this.added1, added2: this.added2,
+      said1: this._saidAdded1, said2: this._saidAdded2,
+      landmarks: this._landmarks, goalCount: this.goalCount,
+      events: this.events, userSide: this.userSide,
+      pending: this.pending, pendingPlayer: this.pendingPlayer,
+      injuryPending: this.injuryPending,
+      sides: this.sides.map(s => ({
+        clubId: s.club.id, isHome: s.isHome, subs: s.subs,
+        xi: s.xi.map(p => ({ id: p.id, name: p.name, role: p.role, roleLabel: p.roleLabel, number: p.number, rating: p.rating, stamina: p.stamina })),
+        bench: s.bench.map(p => ({ id: p.id, name: p.name, role: p.role, roleLabel: p.roleLabel, number: p.number, rating: p.rating, stamina: p.stamina })),
+        goals: s.goals, yellows: s.yellows, reds: s.reds
+      }))
+    };
+  }
+
+  static fromJSON(data){
+    if (!data || data.v !== 1) return null;
+    const home = data.sides[0], away = data.sides[1];
+    const m = new Match({ homeId: home.clubId, awayId: away.clubId, userSide: data.userSide });
+    m.minute = data.minute; m.score = data.score.slice(); m.phase = data.phase;
+    m.possession = data.possession; m.zone = data.zone; m.done = data.done;
+    m.stats = data.stats; m.styles = data.styles;
+    m.added1 = data.added1; m.added2 = data.added2;
+    m._saidAdded1 = data.said1; m._saidAdded2 = data.said2;
+    m._landmarks = data.landmarks || {}; m.goalCount = data.goalCount || {};
+    m.events = data.events || []; m.pending = data.pending || null;
+    m.pendingPlayer = data.pendingPlayer || null; m.injuryPending = data.injuryPending || null;
+    m.sides = data.sides.map((s, i) => ({
+      club: CLUB_BY_ID[s.clubId], xi: s.xi.slice(), bench: s.bench.slice(),
+      subs: s.subs, goals: s.goals || [], yellows: s.yellows || [], reds: s.reds || [], isHome: s.isHome
+    }));
+    return m;
+  }
+
   manOfTheMatch(){
     let best = null;
     for (const s of this.sides){
