@@ -34,6 +34,11 @@ export class Match {
     this._saidAdded2 = false;
     this._landmarks = {};
     this.goalCount = {};
+    this.talk = null;
+    this.talkId = null;
+    this.halfScore = [0, 0];
+    this.halfShots = [0, 0];
+    this._talkChecked = false;
     resetCommentary();
   }
 
@@ -52,6 +57,10 @@ export class Match {
     if (st === 'attacking') base += part === 'att' ? 4 : (part === 'def' ? -3 : 0);
     else if (st === 'defensive') base += part === 'def' ? 4 : (part === 'att' ? -3 : 0);
     else if (st === 'pressing') base += part === 'mid' ? 3 : (part === 'def' ? 2 : 0);
+    // خطة الاستراحة بتأثر على الشوط التاني بس
+    if (this.talk && side === this.userSide && this.minute >= 45){
+      base += this.talk[part] || 0;
+    }
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
     const fatigue = 0.78 + 0.22 * (avgStam / 100);
     const men = s.xi.length / 11;
@@ -89,7 +98,10 @@ export class Match {
     for (let i = 0; i < this.sides.length; i++){
       const s = this.sides[i];
       const extra = this.styles[i] === 'pressing' ? 0.35 : 0;
-      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - (0.5 + rnd() * 0.8 + extra));
+      const talkDrain = i !== this.userSide ? 0
+        : this.talkId === 'talk-push' ? 0.3
+        : this.talkId === 'talk-calm' ? -0.2 : 0;
+      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - Math.max(0.15, 0.5 + rnd() * 0.8 + extra + talkDrain));
     }
     // إصابة نادرة
     if (!this.injuryPending && rnd() < 0.007){
@@ -134,10 +146,16 @@ export class Match {
         this.phase = 'half';
         this.possession = rnd() < 0.5 ? 0 : 1;
         this.zone = 1;
+        this.halfScore = this.score.slice();
+        this.halfShots = this.stats.shots.slice();
+        const me = this.userSide;
+        const talkPending = { type: 'talk', choices: C.talkChoices() };
+        this.pending = talkPending;
         return { beats: [
           { line: C.halfTime(this.homeName, this.awayName, this.score[0], this.score[1]), sound: 'halfTime' },
-          { line: `التسديدات في الشوط الأول: ${this.homeName} ${this.stats.shots[0]}، ${this.awayName} ${this.stats.shots[1]}.` }
-        ], pending: null, halftime: true };
+          { line: `التسديدات في الشوط الأول: ${this.homeName} ${this.stats.shots[0]}، ${this.awayName} ${this.stats.shots[1]}.` },
+          { who: 'coach', line: C.coachAsk(this.sides[me].club.short, this.score[me], this.score[1 - me]), pause: 300 }
+        ], pending: talkPending, halftime: true };
       }
       if (this.minute >= 45 && !this._saidAdded1){
         this._saidAdded1 = true;
@@ -147,7 +165,7 @@ export class Match {
     if (this.phase === 'half'){
       this.phase = 'second';
       this.minute = 45;
-      return { beats: [{ line: C.secondHalf(), sound: 'whistle' }], pending: null };
+      return { beats: [{ line: C.secondHalf(this.talkId), sound: 'whistle' }], pending: null };
     }
     if (this.phase === 'second'){
       if (this.minute >= this.endSecond){
@@ -161,6 +179,11 @@ export class Match {
         this._saidAdded2 = true;
         return { beats: [{ line: C.added(this.added2) }], pending: null };
       }
+    }
+
+    if (this.phase === 'second' && this.talkId && !this._talkChecked && this.minute >= 58){
+      this._talkChecked = true;
+      return { beats: [{ line: C.talkEffect(this.talkId, this._talkPositive()), who: 'coach' }], pending: null };
     }
 
     this._clock();
@@ -227,6 +250,7 @@ export class Match {
     if (!pend) return { beats: [], pending: null };
     if (pend.type === 'attack') return this._attack(actionId);
     if (pend.type === 'defend') return this._defend(actionId);
+    if (pend.type === 'talk') return this._talk(actionId);
     if (pend.type === 'penalty') return this._penalty(actionId);
     if (pend.type === 'freekick') return this._freeKick(actionId);
     if (pend.type === 'corner') return this._corner(actionId);
@@ -468,6 +492,30 @@ export class Match {
     return this._shot(opp, attacker, 1.0, beats);
   }
 
+  _talk(actionId){
+    const plans = {
+      'talk-push':   { att: 5, mid: 3, def: -4 },
+      'talk-calm':   { att: -3, mid: 3, def: 5 },
+      'talk-direct': { att: 6, mid: -2, def: -2 }
+    };
+    const id = plans[actionId] ? actionId : 'talk-calm';
+    this.talkId = id;
+    this.talk = Object.assign({ id }, plans[id]);
+    this.halfScore = this.score.slice();
+    this.halfShots = this.stats.shots.slice();
+    const label = id === 'talk-push' ? 'ضغط عالي' : id === 'talk-direct' ? 'كورة طويلة' : 'مسك الكورة';
+    this._log(`${this.minute}′ الاستراحة: ${label}`);
+    return { beats: [{ who: 'coach', line: C.talkLine(id), sound: 'turnCue' }], pending: null };
+  }
+
+  _talkPositive(){
+    const me = this.userSide, opp = 1 - me;
+    const goalsDiff = (this.score[me] - this.halfScore[me]) - (this.score[opp] - this.halfScore[opp]);
+    if (goalsDiff !== 0) return goalsDiff > 0;
+    const shotsDiff = (this.stats.shots[me] - this.halfShots[me]) - (this.stats.shots[opp] - this.halfShots[opp]);
+    return shotsDiff >= 1;
+  }
+
   _freeKick(action){
     const me = this.userSide, opp = 1 - me;
     const beats = [];
@@ -559,6 +607,8 @@ export class Match {
       added1: this.added1, added2: this.added2,
       said1: this._saidAdded1, said2: this._saidAdded2,
       landmarks: this._landmarks, goalCount: this.goalCount,
+      talk: this.talk, talkId: this.talkId, halfScore: this.halfScore,
+      halfShots: this.halfShots, talkChecked: this._talkChecked,
       events: this.events, userSide: this.userSide,
       pending: this.pending, pendingPlayer: this.pendingPlayer,
       injuryPending: this.injuryPending,
@@ -582,6 +632,9 @@ export class Match {
     m.added1 = data.added1; m.added2 = data.added2;
     m._saidAdded1 = data.said1; m._saidAdded2 = data.said2;
     m._landmarks = data.landmarks || {}; m.goalCount = data.goalCount || {};
+    m.talk = data.talk || null; m.talkId = data.talkId || null;
+    m.halfScore = data.halfScore || [0, 0]; m.halfShots = data.halfShots || [0, 0];
+    m._talkChecked = !!data.talkChecked;
     m.events = data.events || []; m.pending = data.pending || null;
     m.pendingPlayer = data.pendingPlayer || null; m.injuryPending = data.injuryPending || null;
     m.sides = data.sides.map((s, i) => ({

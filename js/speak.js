@@ -66,7 +66,7 @@ export class Narrator {
     if (!clean.length) return Promise.resolve();
     if (opts.remember !== false) this.lastLines = clean.slice(-3);
     return new Promise(resolve => {
-      this.queue.push({ lines: clean, resolve });
+      this.queue.push({ lines: clean, resolve, pitch: opts.pitch, rate: opts.rate });
       if (!this.busy) this._next();
     });
   }
@@ -77,14 +77,14 @@ export class Narrator {
     if (!job){ this.busy = false; return; }
     this.busy = true;
     for (const line of job.lines){
-      await this._utter(line);
+      await this._utter(line, job);
     }
     this.busy = false;
     job.resolve();
     if (this.queue.length) this._next();
   }
 
-  _utter(line){
+  _utter(line, job){
     return new Promise(resolve => {
       if (this.mode === 'sr'){
         this.live.textContent = '';
@@ -99,8 +99,8 @@ export class Narrator {
       const u = new SpeechSynthesisUtterance(line);
       u.lang = 'ar-EG';
       if (this.voice) u.voice = this.voice;
-      u.rate = this.rate;
-      u.pitch = 1;
+      u.rate = (job && job.rate) || this.rate;
+      u.pitch = (job && job.pitch) || 1;
       u.onend = finish;
       u.onerror = finish;
       // شبكة أمان لو onend ما اتنفذش (بيحصل في iOS أحيانًا)
