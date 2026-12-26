@@ -383,6 +383,53 @@ export const C = {
     const pool = (positive ? good : bad)[id] || (positive ? good['talk-calm'] : bad['talk-calm']);
     return pickFresh('talkEff' + id + (positive ? 'p' : 'n'), pool);
   },
+  shootoutIntro: (home, away) => pickFresh('soIntro', [
+    `النتيجة متعادلة، ومفيش وقت زيادة. ركلات الترجيح بين ${home} و${away}.`,
+    `تعادل، والكأس محتاج فايز. يلا نروح للركلات الترجيح.`
+  ]),
+  shootoutScore: (myName, myG, oppName, opG, kickNo) =>
+    `الترجيح: ${myName} ${myG} مقابل ${opG} ${oppName}. الركلة رقم ${kickNo}.`,
+  shootoutMyTurn: (player, hint) => pickFresh('soMy', [
+    `${player} بيحط الكورة على النقطة، والحارس واقف على الخط. ${hint} سدد فين؟`,
+    `${player} بياخد نفسه. جمهورك واقف. ${hint} اختار اتجاه التسديدة.`,
+    `${player} جاهز، والحارس بيحاول يلعب في دماغه. ${hint} سدد فين؟`
+  ]),
+  shootoutTheirTurn: (player, keeper, hint) => pickFresh('soTheir', [
+    `${player} هيسدد. إنت الحارس ${keeper}. ${hint} تروح فين؟`,
+    `${player} بيستعد، والحارس ${keeper} لازم يختار اتجاه. ${hint}`,
+    `${player} جاي يسدد. ${hint} اختار ناحية الحارس.`
+  ]),
+  shootoutKickChoices: () => [
+    { id: 'so-left', label: 'سدد على الشمال' },
+    { id: 'so-center', label: 'سدد في النص' },
+    { id: 'so-right', label: 'سدد على اليمين' }
+  ],
+  shootoutDiveChoices: () => [
+    { id: 'so-left', label: 'ارتمي على الشمال' },
+    { id: 'so-center', label: 'اقف في النص' },
+    { id: 'so-right', label: 'ارتمي على اليمين' }
+  ],
+  shootoutMyGoal: () => pickFresh('soMyGoal', [
+    'دخلت! الكورة في الشبكة، والحارس راح في الناحية التانية.',
+    'هدف! تسديدة قوية، والحارس ما لحقش.',
+    'جووول! حطها في الركن، والجمهور انفجر.'
+  ]),
+  shootoutMyMiss: (keeper) => pickFresh('soMyMiss', [
+    `الحارس ${keeper} صدها! ركلة ضايعة.`,
+    `طلعت برة! يا خسارة، الكورة عدت جانب المرمى.`,
+    `${keeper} طار في الاتجاه الصح وامسكها.`
+  ]),
+  shootoutTheirMiss: (player) => pickFresh('soTheirMiss', [
+    `صديتها! ${player} مش مصدق.`,
+    `${player} سدد برة! الحارس اختار صح.`,
+    `تصدي رهيب! ${player} ضاع منه.`
+  ]),
+  shootoutTheirGoal: (player) => pickFresh('soTheirGoal', [
+    `${player} سجل. الحارس راح في الناحية التانية.`,
+    `دخلت. ${player} حطها بعيد عن إيد الحارس.`
+  ]),
+  shootoutWin: (club, myG, opG) => `خلصت الترجيح ${myG} مقابل ${opG}! ${club} كسبت وطلعت للدور اللي بعده.`,
+  shootoutLose: (club, myG, opG) => `خلصت الترجيح ${myG} مقابل ${opG}. ${club} كسبت، وإحنا خرجنا من الكأس.`,
   manOfMatch: (name, club) => `أحسن لاعب في الماتش: ${name} من ${club}.`,
   topScorerNote: (name, goals) => `هداف الدوري لحد دلوقتي: ${name} بـ${goals} هدف.`
 };

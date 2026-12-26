@@ -674,6 +674,106 @@ function pickOwnBallLine(short){
   return lines[Math.floor(Math.random() * lines.length)];
 }
 
+const AR = { left: 'الشمال', center: 'النص', right: 'اليمين' };
+
+// ركلات الترجيح: خمس ركلات لكل فريق، ولو اتعدلوا، ركلة بركلة.
+export class Shootout {
+  constructor(match, userSide){
+    this.m = match;
+    this.userSide = userSide;
+    this.my = [];
+    this.opp = [];
+    this.done = false;
+    this.winner = null;
+    this.sudden = false;
+    this.pendingPlayer = null;
+  }
+
+  get myGoals(){ return this.my.filter(Boolean).length; }
+  get oppGoals(){ return this.opp.filter(Boolean).length; }
+  get kickNo(){ return Math.floor((this.my.length + this.opp.length) / 2) + 1; }
+  get myTurn(){ return this.my.length === this.opp.length; }
+  get myName(){ return this.m.sides[this.userSide].club.short; }
+  get oppName(){ return this.m.sides[1 - this.userSide].club.short; }
+
+  next(){
+    if (this.done) return { beats: [], pending: null, done: true };
+    const beats = [{ line: C.shootoutScore(this.myName, this.myGoals, this.oppName, this.oppGoals, this.kickNo) }];
+    if (this.myTurn){
+      const p = this.m.player(this.userSide, 'ATT');
+      this.pendingPlayer = p.name;
+      // الحارس بيميل لناحية، والتعليق بيقولك عليها
+      this.keeperLean = ['left', 'center', 'right'][Math.floor(rnd() * 3)];
+      const hint = `الحارس بيتحرك على ${AR[this.keeperLean]} بدري.`;
+      return { beats: beats.concat([{ line: C.shootoutMyTurn(this.m.nm(p), hint), sound: 'kick' }]),
+               pending: { type: 'shootout', kind: 'kick', choices: C.shootoutKickChoices() } };
+    }
+    const p = this.m.player(1 - this.userSide, 'ATT');
+    this.pendingPlayer = p.name;
+    const keeper = this.m.sides[this.userSide].xi[0];
+    this.shooterLean = ['left', 'center', 'right'][Math.floor(rnd() * 3)];
+    const hint = `الحارس بيقولك إن ${this.m.nm(p)} بيسدد على ${AR[this.shooterLean]} أكتر.`;
+    return { beats: beats.concat([{ line: C.shootoutTheirTurn(this.m.nm(p), this.m.nm(keeper), hint) }]),
+             pending: { type: 'shootout', kind: 'dive', choices: C.shootoutDiveChoices() } };
+  }
+
+  choose(id){
+    const dir = String(id).replace('so-', '');
+    const beats = [];
+    const mine = this.myTurn;
+    if (mine){
+      const keeper = this.m.sides[1 - this.userSide].xi[0];
+      const keeperDir = rnd() < 0.62 ? (this.keeperLean || 'center') : ['left', 'center', 'right'][Math.floor(rnd() * 3)];
+      let scored;
+      if (rnd() < 0.06) scored = false;
+      else if (keeperDir === dir) scored = rnd() < 0.22;
+      else scored = rnd() < 0.96;
+      this.my.push(scored);
+      beats.push(scored
+        ? { line: C.shootoutMyGoal(), sound: 'goal', tone: 'goal' }
+        : { line: C.shootoutMyMiss(this.m.nm(keeper)), sound: 'save' });
+    } else {
+      const shooter = this.m.player(1 - this.userSide, 'ATT');
+      const shooterDir = rnd() < 0.62 ? (this.shooterLean || 'center') : ['left', 'center', 'right'][Math.floor(rnd() * 3)];
+      let scored;
+      if (rnd() < 0.06) scored = false;
+      else if (shooterDir === dir) scored = rnd() < 0.2;
+      else scored = rnd() < 0.95;
+      this.opp.push(scored);
+      beats.push(scored
+        ? { line: C.shootoutTheirGoal(this.m.nm(shooter)), sound: 'goal', tone: 'goal' }
+        : { line: C.shootoutTheirMiss(this.m.nm(shooter)), sound: 'save' });
+    }
+    const w = this._decide();
+    if (w !== null){
+      this.done = true;
+      this.winner = w;
+      const club = this.m.sides[w].club.short;
+      beats.push({ line: w === this.userSide ? C.shootoutWin(club, this.myGoals, this.oppGoals) : C.shootoutLose(club, this.myGoals, this.oppGoals), sound: 'fullTime' });
+    }
+    return { beats, pending: null, done: this.done };
+  }
+
+  _decide(){
+    const myG = this.myGoals, opG = this.oppGoals;
+    if (!this.sudden){
+      const myLeft = Math.max(0, 5 - this.my.length);
+      const opLeft = Math.max(0, 5 - this.opp.length);
+      if (myG > opG + opLeft) return this.userSide;
+      if (opG > myG + myLeft) return 1 - this.userSide;
+      if (this.my.length >= 5 && this.opp.length >= 5){
+        if (myG !== opG) return myG > opG ? this.userSide : 1 - this.userSide;
+        this.sudden = true;
+      }
+      return null;
+    }
+    if (this.my.length === this.opp.length && this.my.length > 5 && myG !== opG){
+      return myG > opG ? this.userSide : 1 - this.userSide;
+    }
+    return null;
+  }
+}
+
 export function quickSim(homeId, awayId){
   const h = CLUB_BY_ID[homeId], a = CLUB_BY_ID[awayId];
   const hPow = (h.att + h.mid) / 2 + 4, aPow = (a.att + a.mid) / 2;

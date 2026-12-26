@@ -1,6 +1,6 @@
 // حلقة الماتش: التعليق، الأصوات، القرارات، والحفظ بعد الماتش.
 import { CLUB_BY_ID, STYLE_TEXT, styleOf, starOf } from './data.js';
-import { Match } from './match.js';
+import { Match, Shootout } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 
@@ -332,9 +332,16 @@ export function installMatchUI(Game){
     const m = this.M;
     if (!m) return;
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
+    const sh = m.score[0], sa = m.score[1];
+    let shootoutWinner = null;
+    if (this.mode === 'cup' && this.fixture && sh === sa){
+      this.overlay = true; this.paused = true;
+      await this.narr.say('ماتش كأس والنتيجة متعادلة. مفيش وقت زيادة، يلا للركلات الترجيح.');
+      shootoutWinner = await this.runShootout();
+      this.overlay = false; this.paused = false;
+    }
     this.S.match = null; L.save(this.S);
     this.sound.stopCrowd();
-    const sh = m.score[0], sa = m.score[1];
     // تسجيل النتيجة
     if (this.mode === 'league' && this.fixture){
       const round = this.S.league.round;
@@ -344,7 +351,9 @@ export function installMatchUI(Game){
       L.save(this.S);
     } else if (this.mode === 'cup' && this.fixture){
       this.fixture.hs = sh; this.fixture.as = sa;
-      this.fixture.winner = sh >= sa ? this.fixture.home : this.fixture.away;
+      const winSide = shootoutWinner !== null ? shootoutWinner : (sh > sa ? 0 : 1);
+      this.fixture.winner = winSide === 0 ? this.fixture.home : this.fixture.away;
+      this.fixture.pens = shootoutWinner !== null;
       L.advanceCup(this.S.cup, this.S.clubId);
       this.pushEvent(`كأس النيل: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
       L.save(this.S);
@@ -364,7 +373,9 @@ export function installMatchUI(Game){
     const meIdx = m.userSide;
     const iWon = meIdx === 0 ? sh > sa : sa > sh;
     const drew = sh === sa;
-    const extra = drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.');
+    const extra = shootoutWinner !== null
+      ? (shootoutWinner === meIdx ? 'وكسبنا الترجيح!' : 'وخسرنا الترجيح.')
+      : (drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.'));
     await this.narr.say(`خلص الماتش. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. ${extra}`);
     await this.narr.say(`التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}. الركنيات: ${m.stats.corners[0]} مقابل ${m.stats.corners[1]}.`);
     if (this.mode === 'league' && this.S.league){
@@ -388,6 +399,35 @@ export function installMatchUI(Game){
     mk('ماتش ودّي جديد', () => { this.M = null; this.startFriendly(); });
     mk('القائمة الرئيسية', () => { this.M = null; this.renderHome(); }, 'secondary');
     const first = box.querySelector('button'); if (first) first.focus();
+  };
+
+  // ---------- ركلات الترجيح ----------
+  Game.prototype.waitChoice = function(choices, prompt){
+    return new Promise(resolve => {
+      const box = $('#match-actions');
+      box.innerHTML = '';
+      choices.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'big'; b.textContent = c.label;
+        b.addEventListener('click', () => { box.innerHTML = ''; resolve(c.id); });
+        box.appendChild(b);
+      });
+      const first = box.querySelector('button'); if (first) first.focus();
+      if (this.S.mode === 'tts' && prompt) this.narr.say(prompt);
+    });
+  };
+
+  Game.prototype.runShootout = async function(){
+    const so = new Shootout(this.M, this.M.userSide);
+    while (!so.done){
+      const r = so.next();
+      await this.playBeats(r.beats);
+      if (r.done) break;
+      const pick = await this.waitChoice(r.pending.choices, r.pending.kind === 'kick' ? 'سدد فين؟' : 'الحارس يروح فين؟');
+      const rr = so.choose(pick);
+      await this.playBeats(rr.beats);
+    }
+    return so.winner;
   };
 
   Game.prototype.pushEvent = function(text){
@@ -468,6 +508,7 @@ export function installMatchUI(Game){
       'في الفاولات القريبة من المنطقة والركنيات، القرار بيبقى في إيدك: تسدد مباشرة، تعرض في المنطقة، أو تلعبها قصيرة. الإصابة بتوقف اللعب وبتسألك تبدّل المصاب ولا يكمّل، والفار بيراجع الأهداف اللي عليها شك.',
       'لو بتلعب من الكمبيوتر: الأرقام من 1 لـ4 بتختار القرار، حرف R بيعيد آخر تعليق، S بيقولك النتيجة والدقيقة، P بيوقف اللعب، وL بيفتح التشكيل.',
       'عايز تلعب من غير ما تختار كل قرار؟ من البطولة دوس «حاكي ماتش الجولة بسرعة» وهيحسبها لك.',
+      'في الكأس، لو الماتش خلص بتعادل، بتروح لركلات الترجيح: إنت اللي بتسدد، وإنت كمان اللي بيختار ناحية الحارس لما الخصم يسدد. خمس ركلات لكل فريق، ولو اتعدلوا بتكمل ركلة بركلة.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
     ];
     paras.forEach(t => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); });
