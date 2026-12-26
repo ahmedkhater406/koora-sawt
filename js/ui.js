@@ -153,14 +153,14 @@ export class Game {
       if (cup.done){
         const champ = CLUB_BY_ID[cup.champion];
         body.appendChild(el('p', 'card', `الكأس خلص. البطل: ${champ ? champ.name : ''}. تقدر تبدأ كأس جديد.`));
-        $('#btn-play-fixture').disabled = true; $('#btn-sim-fixture').disabled = true;
+        $('#btn-play-fixture').hidden = true; $('#btn-sim-fixture').hidden = true;
         const nb = el('button', 'big', 'ابدأ كأس جديد');
         nb.type = 'button';
         nb.addEventListener('click', () => { this.S.cup = L.newCup(this.S.clubId); L.save(this.S); this.renderLeague(); });
         body.appendChild(nb);
       } else {
         const tie = L.cupOpponent(cup, this.S.clubId);
-        $('#btn-play-fixture').disabled = !tie; $('#btn-sim-fixture').disabled = !tie;
+        $('#btn-play-fixture').hidden = !tie; $('#btn-sim-fixture').hidden = !tie;
         if (tie){
           const opp = tie.home === this.S.clubId ? tie.away : tie.home;
           body.appendChild(el('p', 'card', `دور ${cup.stage}. ماتشك مع ${CLUB_BY_ID[opp].name}.`));
