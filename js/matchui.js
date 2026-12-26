@@ -69,6 +69,7 @@ export function installMatchUI(Game){
 
   Game.prototype.playBeats = async function(beats){
     for (const b of (beats || [])){
+      if (b.pause) await wait(b.pause);
       if (b.sound && typeof this.sound[b.sound] === 'function'){ try { this.sound[b.sound](b.soundArg); } catch(e){} }
       if (b.line){
         this.lastLines = this.lastLines.concat(b.line).slice(-3);
@@ -76,6 +77,7 @@ export function installMatchUI(Game){
         this.updateScoreline();
         this.sound.duckStart();
         await this.narr.say(b.line, { remember: false });
+        if (b.ring) await wait(b.ring);
         this.sound.duckEnd();
       }
     }
@@ -408,6 +410,8 @@ export function installMatchUI(Game){
       'لما الخصم يهجم عليك، القرار بيبقى دفاعي: اضغط، قف قدامه، أو دخل عليه. التدخل القوي ممكن يجيب كارت.',
       'أزرار تحت الماتش: «أعد آخر تعليق» يعيد اللي اتقال، «الحالة» تقولك النتيجة والدقيقة والتسديدات، «التشكيل والتبديلات» تشوف اللاعيبة ولياقتهم وتعمل تبديل.',
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
+      'في الفاولات القريبة من المنطقة والركنيات، القرار بيبقى في إيدك: تسدد مباشرة، تعرض في المنطقة، أو تلعبها قصيرة. الإصابة بتوقف اللعب وبتسألك تبدّل المصاب ولا يكمّل، والفار بيراجع الأهداف اللي عليها شك.',
+      'لو بتلعب من الكمبيوتر: الأرقام من 1 لـ4 بتختار القرار، حرف R بيعيد آخر تعليق، S بيقولك النتيجة والدقيقة، P بيوقف اللعب، وL بيفتح التشكيل.',
       'عايز تلعب من غير ما تختار كل قرار؟ من البطولة دوس «حاكي ماتش الجولة بسرعة» وهيحسبها لك.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
     ];
