@@ -84,6 +84,13 @@ export function startingEleven(clubId){
   return { xi: xi.map(p => ({...p, stamina: 100})), bench: bench.map(p => ({...p, stamina: 100})) };
 }
 
+// نجم الفريق: أعلى لاعب تقييمًا في الهجوم أو الوسط
+export function starOf(clubId){
+  const all = squadFor(clubId).filter(p => p.role === 'ATT' || p.role === 'MID');
+  if (!all.length) return null;
+  return all.sort((a, b) => b.rating - a.rating)[0];
+}
+
 export function strengthOf(club, part){
   const base = part === 'att' ? club.att : part === 'mid' ? club.mid : club.def;
   return base;
