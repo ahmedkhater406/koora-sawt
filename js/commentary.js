@@ -294,6 +294,29 @@ export const C = {
     `الفار لغى الهدف! تسلل على ${name}. النتيجة زي ما هي.`,
     `الهدف اتلغى بقرار الفار. مفيش هدف.`
   ]),
+  freekickChoices: () => [
+    { id: 'fk-shoot', label: 'سدد الفاول مباشرة' },
+    { id: 'fk-cross', label: 'اعرض في المنطقة' },
+    { id: 'fk-short', label: 'مرر قصير وكمّل' }
+  ],
+  cornerChoices: () => [
+    { id: 'ck-lift', label: 'ارفعها في المنطقة' },
+    { id: 'ck-short', label: 'قصة قصيرة' }
+  ],
+  fkShort: () => pickFresh('fkShort', [
+    'مررت قصير وبدأت اللعب تاني من جنب المنطقة.',
+    'لعبتها قصيرة، والهجمة بتكمل.'
+  ]),
+  cornerShort: () => pickFresh('ckShort', [
+    'قصة قصيرة، والكورة رجعت للملعب.',
+    'لعبها قصيرة بدل العرضية.'
+  ]),
+  cornerCleared: () => pickFresh('ckCleared', [
+    'الدفاع شال العرضية برأسه.',
+    'الحارس خرج وامسك العرضية.'
+  ]),
+  trophy: (club) => `الكأس في إيد ${club}! البطولة خلصت، والأميرة اتحققت.`,
+  identity: (line) => line,
   manOfMatch: (name, club) => `أحسن لاعب في الماتش: ${name} من ${club}.`,
   topScorerNote: (name, goals) => `هداف الدوري لحد دلوقتي: ${name} بـ${goals} هدف.`
 };
