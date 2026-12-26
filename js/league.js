@@ -9,6 +9,7 @@ export function defaultState(){
     version: 1,
     clubId: null,
     mode: 'tts',
+    difficulty: 'normal',
     rate: 1.0,
     volume: 0.9,
     league: null,
