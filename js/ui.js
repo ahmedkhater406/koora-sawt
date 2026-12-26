@@ -58,6 +58,24 @@ export class Game {
     $('#btn-fixtures').addEventListener('click', () => this.showFixtures());
     $('#btn-scorers').addEventListener('click', () => this.showScorers());
     $('#btn-events').addEventListener('click', () => this.showEvents());
+    // اختصارات الكيبورد على الكمبيوتر
+    document.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (!this.M || document.querySelector('#screen-match').hidden) return;
+      if (/^[1-9]$/.test(e.key)){
+        const btns = document.querySelectorAll('#match-actions button');
+        const idx = parseInt(e.key, 10) - 1;
+        if (btns[idx]){ e.preventDefault(); btns[idx].click(); }
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === 'r'){ e.preventDefault(); if (this.lastLines.length) this.narr.say(this.lastLines); }
+      else if (k === 's'){ e.preventDefault(); this.sayStatus(); }
+      else if (k === 'p'){ e.preventDefault(); this.togglePause(); }
+      else if (k === 'l'){ e.preventDefault(); this.showLineup(); }
+    });
     $('#btn-repeat').addEventListener('click', () => { if (this.lastLines.length) this.narr.say(this.lastLines); });
     $('#btn-status').addEventListener('click', () => this.sayStatus());
     $('#btn-lineup').addEventListener('click', () => this.showLineup());
