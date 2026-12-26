@@ -233,7 +233,9 @@ export class Game {
       tb.appendChild(tr);
     });
     table.appendChild(tb);
-    const wrap = el('div', 'table-wrap'); wrap.appendChild(table); body.appendChild(wrap);
+    const wrap = el('div', 'table-wrap');
+    wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'جدول ترتيب الدوري');
+    wrap.appendChild(table); body.appendChild(wrap);
     const top = t.slice(0, 5).map((r, i) => `${i + 1}. ${r.name}، ${r.pts} نقطة`).join('. ');
     this.show('league', { focus: false });
     this.narr.say('ترتيب الدوري. ' + top);
@@ -261,7 +263,9 @@ export class Game {
         tb.appendChild(tr);
       });
       table.appendChild(tb);
-      const wrap = el('div', 'table-wrap'); wrap.appendChild(table); body.appendChild(wrap);
+      const wrap = el('div', 'table-wrap');
+      wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'جدول هدافي الدوري');
+      wrap.appendChild(table); body.appendChild(wrap);
     }
     this.show('league', { focus: false });
     this.narr.say(rows.length ? 'هدّافو الدوري. ' + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} بـ${r.goals}`).join('. ') : 'لسه مفيش أهداف.');
