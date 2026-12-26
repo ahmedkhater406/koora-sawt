@@ -113,7 +113,7 @@ export class Match {
       return { line: C.landmark(mark) };
     }
     if (rnd() < 0.22){
-      if (rnd() < 0.35) return { line: C.chant(this.sides[this.possession].club.short), sound: 'chant' };
+      if (rnd() < 0.35) return { line: C.chant(this.sides[this.possession].club.short), sound: 'chant', soundArg: this.sides[this.possession].club.chant || 'drums' };
       return { line: C.atmosphere(m) };
     }
     return null;
