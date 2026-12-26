@@ -264,6 +264,20 @@ export const C = {
     'ركّز، الفرصة جاية.',
     'الجمهور معاك، كمّل.'
   ]),
+  buildUp: (stadium, crowdNote) => pickFresh('buildUp', [
+    `${stadium}، والجمهور مالي المدرجات.`,
+    `إحنا في ${stadium}. الأجواء حامية من أول دقيقة.`,
+    `${stadium} بيتردد فيه اسم الفريقين، والمدرجات مليانة.`
+  ]),
+  stakes: (kind, a, b) => {
+    if (kind === 'top') return 'ماتش قمة! الاتنين فوق في الجدول، ومحدش عايز يخسر.';
+    if (kind === 'close') return 'ماتش قريب في الجدول، والنقاط هنا غالية.';
+    if (kind === 'underdog') return 'الخصم من الكبار، ودي فرصة تبان فيها.';
+    if (kind === 'cup') return 'ماتش كأس، والخسارة معناها خروج. مفيش تعويض.';
+    return '';
+  },
+  seasonSummary: (champ, myPos, w, d, l, gf, ga) =>
+    `خلص الموسم. البطل ${champ}. إنت خلصت في المركز ${myPos}: ${w} فوز، ${d} تعادل، ${l} خسارة، وسجلت ${gf} وجالك ${ga}.`,
   scout: (oppName, styleName, note) => `الخصم ${oppName}. ${styleName}: ${note}.`,
   injury: (name) => pickFresh('injury', [
     `${name} وقع على الأرض وبيمسك في رجله. الجهاز الطبي دخل الملعب.`,
