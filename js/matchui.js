@@ -5,6 +5,7 @@ import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 
 const $ = s => document.querySelector(s);
+const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export function installMatchUI(Game){
@@ -24,7 +25,26 @@ export function installMatchUI(Game){
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
-    await this.narr.say(`الملعب: ${hc.stadium}.`);
+    await this.narr.say(C.buildUp(hc.stadium));
+    this.sound.crowdSwell(0.3, 2.5);
+    if (this.S.league){
+      const table = L.tableFor(this.S.league);
+      const played = table.some(r => r.p > 0);
+      const myPos = table.findIndex(r => r.id === this.S.clubId) + 1;
+      const oppPos = table.findIndex(r => r.id === oppIdFor(this)) + 1;
+      let kind = '';
+      if (this.mode === 'cup') kind = 'cup';
+      else if (played){
+        if (myPos <= 2 && oppPos <= 2) kind = 'top';
+        else if (Math.abs(myPos - oppPos) <= 1) kind = 'close';
+        else if (myPos > 7 && oppPos <= 3) kind = 'underdog';
+      }
+      if (kind){
+        const line = C.stakes(kind);
+        if (line) await this.narr.say(line);
+      }
+      if (this.mode === 'league') await this.narr.say(`الجولة ${this.S.league.round} من ${this.S.league.totalRounds}.`);
+    }
     const oppId = this.M.userSide === 0 ? awayId : homeId;
     const oppClub = CLUB_BY_ID[oppId];
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
