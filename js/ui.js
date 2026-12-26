@@ -233,7 +233,7 @@ export class Game {
       tb.appendChild(tr);
     });
     table.appendChild(tb);
-    body.appendChild(table);
+    const wrap = el('div', 'table-wrap'); wrap.appendChild(table); body.appendChild(wrap);
     const top = t.slice(0, 5).map((r, i) => `${i + 1}. ${r.name}، ${r.pts} نقطة`).join('. ');
     this.show('league', { focus: false });
     this.narr.say('ترتيب الدوري. ' + top);
@@ -260,7 +260,8 @@ export class Game {
         [String(i + 1), r.name, r.club || '', String(r.goals)].forEach(v => tr.appendChild(el('td', null, v)));
         tb.appendChild(tr);
       });
-      table.appendChild(tb); body.appendChild(table);
+      table.appendChild(tb);
+      const wrap = el('div', 'table-wrap'); wrap.appendChild(table); body.appendChild(wrap);
     }
     this.show('league', { focus: false });
     this.narr.say(rows.length ? 'هدّافو الدوري. ' + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} بـ${r.goals}`).join('. ') : 'لسه مفيش أهداف.');
