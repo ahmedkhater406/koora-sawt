@@ -216,10 +216,10 @@ export class Game {
     const body = $('#league-body');
     body.innerHTML = '';
     const table = el('table');
-    const cap = el('caption', null, 'ترتيب الدوري');
+    const cap = el('caption', null, 'ترتيب الدوري — ف: فوز، ت: تعادل، خ: خسارة');
     table.appendChild(cap);
     const head = el('tr');
-    ['#', 'الفريق', 'لعب', 'فوز', 'تعادل', 'خسارة', 'أهداف', 'آخر 5', 'نقاط'].forEach((h, i) => {
+    ['#', 'الفريق', 'لعب', 'ف', 'ت', 'خ', 'أهداف', 'آخر 5', 'نقاط'].forEach((h, i) => {
       const th = el('th', null, h); th.scope = 'col'; head.appendChild(th);
     });
     const thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
