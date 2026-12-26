@@ -698,7 +698,7 @@ export class Shootout {
 
   next(){
     if (this.done) return { beats: [], pending: null, done: true };
-    const beats = [{ line: C.shootoutScore(this.myName, this.myGoals, this.oppName, this.oppGoals, this.kickNo) }];
+    const beats = [{ line: C.shootoutScore(this.myName, this.myGoals, this.oppName, this.oppGoals, this.kickNo, this.myTurn) }];
     if (this.myTurn){
       const p = this.m.player(this.userSide, 'ATT');
       this.pendingPlayer = p.name;
