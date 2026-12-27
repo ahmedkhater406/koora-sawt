@@ -265,6 +265,13 @@ export class Sound {
     }
   }
 
+  knock(){
+    this._noiseBurst({ dur: 0.09, type: 'lowpass', freq: 300, gain: 0.35 });
+    this._tone({ freq: 120, slideTo: 80, dur: 0.12, gain: 0.22 });
+    this._noiseBurst({ dur: 0.09, type: 'lowpass', freq: 280, gain: 0.3, delay: 0.18 });
+    this._tone({ freq: 110, slideTo: 75, dur: 0.12, gain: 0.2, delay: 0.18 });
+  }
+
   tension(){
     this._tone({ freq: 62, dur: 0.5, gain: 0.18, type: 'sine' });
     this._tone({ freq: 58, dur: 0.5, gain: 0.14, type: 'sine', delay: 0.55 });
