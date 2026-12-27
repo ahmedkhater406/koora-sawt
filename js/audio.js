@@ -121,6 +121,20 @@ export class Sound {
     this._crowdSrcs = [];
   }
 
+  // مزاج الجمهور: بيغيّر علو الدمدمة وطبعها على حسب الماتش
+  setCrowdMood(mood){
+    this.mood = mood;
+    if (!this.ctx || !this.crowdBus) return;
+    const levels = { calm: 0.07, hype: 0.125, push: 0.15, nervous: 0.045, quiet: 0.03 };
+    const target = levels[mood] != null ? levels[mood] : 0.07;
+    this.crowdLevel = target;
+    const t = this.ctx.currentTime;
+    const g = this.crowdBus.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(Math.max(0.001, g.value), t);
+    g.linearRampToValueAtTime(target, t + 1.2);
+  }
+
   crowdSwell(peak = 0.35, dur = 2.2){
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
