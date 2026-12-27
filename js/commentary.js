@@ -322,6 +322,23 @@ export const C = {
     { id: 'fk-cross', label: 'اعرض في المنطقة' },
     { id: 'fk-short', label: 'مرر قصير وكمّل' }
   ],
+  crowdMoodLine: (mood, short) => {
+    if (mood === 'push') return pickFresh('crowdPush', [
+      `جمهور ${short} حس بالخطر ونزل بالصوت كله، وبقى بيشد الفريق.`,
+      `المدرجات كلها واقفة، وجمهور ${short} بيزعّق عشان الفريق يرجع.`,
+      `الجمهور ساب الكراسي، وصوت ${short} بقى أعلى من أي حاجة في الملعب.`
+    ]);
+    if (mood === 'nervous') return pickFresh('crowdNervous', [
+      `الجمهور بقى قلقان، والصوت هدي، وكل واحد بيمسك في نفسه.`,
+      `المدرجات سكتت شوية، والقلق باين على وشوش جمهور ${short}.`,
+      `جمهور ${short} بيشد نفسه، والدقايق بقت تقيلة.`
+    ]);
+    if (mood === 'hype') return pickFresh('crowdHype', [
+      `جمهور ${short} في قمة الحماس، والملعب بيترج.`,
+      `المدرجات مش ساكتة، و${short} بيلعبوا على موجة الجمهور.`
+    ]);
+    return null;
+  },
   counterStart: (player, short) => pickFresh('ctStart', [
     `الكورة بقت لـ${short}، و${player} طالع بيها بسرعة. هجمة مرتدة!`,
     `${player} خد الكورة وبيجري. الدفاع لسه راجع. هجمة مرتدة!`,
