@@ -258,6 +258,7 @@ export class Match {
     if (pend.type === 'penalty') return this._penalty(actionId);
     if (pend.type === 'freekick') return this._freeKick(actionId);
     if (pend.type === 'corner') return this._corner(actionId);
+    if (pend.type === 'defcorner') return this._defCorner(actionId);
     if (pend.type === 'injury'){
       if (actionId === 'sub-injured') return { beats: [], pending: null, openLineup: true };
       return { beats: [{ line: C.injuryStay(pend.player) }], pending: null };
@@ -412,7 +413,9 @@ export class Match {
         this.pending = { type: 'corner', choices: C.cornerChoices() };
         return { beats, pending: this.pending };
       }
-      return { beats, pending: null };
+      beats.push({ line: C.defCornerAsk(this.sides[side].club.short) });
+      this.pending = { type: 'defcorner', choices: C.defCornerChoices() };
+      return { beats, pending: this.pending };
     }
     beats.push({ line: C.wide(this.nm(shooter)), sound: 'ooh' });
     this._flip(opp, 0);
@@ -580,6 +583,67 @@ export class Match {
     beats.push({ line: C.cornerShort(), sound: 'pass' });
     this.zone = 2;
     return { beats, pending: null };
+  }
+
+  // الدفاع عن ركنية الخصم: رجل لرجل (مخاطرة خطأ)، منطقة (أأمن)، أو الحارس يخرج (يا بخت يا خسارة)
+  _defCorner(action){
+    const me = this.userSide, opp = 1 - me;
+    const beats = [];
+    const def = this.strength(me, 'def'), att = this.strength(opp, 'att');
+    const keeper = this.sides[me].xi[0];
+    const header = this.player(opp, 'ATT');
+    const crowded = this.styles[opp] === 'attacking' || this.styles[opp] === 'pressing';
+    if (action === 'dc-keeper'){
+      if (rnd() < clamp(0.55 + (def - att) / 200, 0.25, 0.8)){
+        beats.push({ line: C.defKeeperOk(this.nm(keeper)), sound: 'glove' });
+        // الحارس امسكها ويرميها بسرعة = هجمة مرتدة من مكان أحسن
+        if (rnd() < 0.5){
+          beats.push({ line: `الحارس ${this.nm(keeper)} بيرميها بسرعة ورا، والهجمة بدأت من نص الملعب.`, sound: 'pass' });
+          this._flip(me, 1);
+        } else {
+          this._flip(me, 0);
+        }
+        return { beats, pending: null };
+      }
+      beats.push({ line: C.defKeeperBad(this.nm(keeper)), sound: 'ooh' });
+      beats.push({ line: `${this.nm(header)} بيضربها برأسه في مرمى فاضي!`, sound: 'kick' });
+      return this._shot(opp, header, 1.5, beats);
+    }
+    if (action === 'dc-zone'){
+      const bonus = crowded ? -0.05 : 0.05;
+      if (rnd() < clamp(0.66 + (def - att) / 180 + bonus, 0.35, 0.88)){
+        beats.push({ line: C.defZoneOk(), sound: 'tackle' });
+        this._flip(me, 0);
+        return { beats, pending: null };
+      }
+      beats.push({ line: C.defZoneBad(), sound: 'ooh' });
+      return this._shot(opp, header, 1.15, beats);
+    }
+    const bonus = crowded ? 0.05 : -0.05;
+    if (rnd() < clamp(0.56 + (def - att) / 170 + bonus, 0.25, 0.82)){
+      beats.push({ line: C.defManOk(this.nm(this.player(me, 'DEF'))), sound: 'tackle' });
+      this._flip(me, 0);
+      return { beats, pending: null };
+    }
+    if (rnd() < 0.18){
+      // الرجل لرجل بيجيب خطأ وبيبينالتي
+      beats.push({ line: C.foul(this.nm(this.player(me, 'DEF')), this.nm(header)), sound: 'whistle' });
+      beats.push({ line: C.penalty(this.sides[opp].club.short), sound: 'whistle' });
+      this.stats.fouls[me]++;
+      const scored = rnd() < 0.75;
+      if (scored){
+        this.score[opp]++;
+        this.sides[opp].goals.push({ minute: this.minute, scorer: header.name });
+        this._log(`${this.minute}′ هدف عليك من بينالتي: ${header.name}`);
+        beats.push({ line: `${this.nm(header)} سددها ودخلت. هدف للخصم من البينالتي.`, sound: 'goal', tone: 'goal' });
+      } else {
+        beats.push({ line: `الحارس ${this.nm(keeper)} صد البينالتي!`, sound: 'save' });
+      }
+      this._flip(me, 0);
+      return { beats, pending: null };
+    }
+    beats.push({ line: C.defManBad(this.nm(header)), sound: 'ooh' });
+    return this._shot(opp, header, 1.0, beats);
   }
 
   _penalty(action){
