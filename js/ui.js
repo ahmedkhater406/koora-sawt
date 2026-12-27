@@ -1,5 +1,5 @@
 // الشاشات وربط كل حاجة ببعضها.
-import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet } from './data.js';
+import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby } from './data.js';
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -255,6 +255,10 @@ export class Game {
         const played = league.fixtures.some(f => f.hs !== null);
         const pos = L.tableFor(league).findIndex(r => r.id === this.S.clubId) + 1;
         const objText = objectiveFor(this.S.clubId).text;
+        if (isDerby(fx.home, fx.away)){
+          const rivalId = fx.home === this.S.clubId ? fx.away : fx.home;
+          body.appendChild(el('p', 'card', `ديربي! ماتشك الجاي ضد غريمك ${CLUB_BY_ID[rivalId].name}. ماتش مش زي أي ماتش.`));
+        }
         if (played){
           body.appendChild(el('p', null, `فريقك في المركز ${pos} في الدوري.`));
           body.appendChild(el('p', null, C.objectiveLine(objText, pos)));
