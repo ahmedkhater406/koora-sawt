@@ -52,6 +52,7 @@ export function installMatchUI(Game){
     const oppClub = CLUB_BY_ID[oppId];
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     await this.narr.say(C.scout(oppClub.name, st.name, st.note));
+    if (oppClub.coach) await this.narr.say(C.coachIntro(oppClub.coach, oppClub.short, st.name), { pitch: 0.55, rate: Math.min(1.05, (this.S.rate || 1) * 0.9) });
     if (oppClub.identity) await this.narr.say(oppClub.identity);
     const star = starOf(oppId);
     if (star) await this.narr.say(`نجم ${oppClub.short}: ${star.name}. خد بالك منه.`);
@@ -121,6 +122,7 @@ export function installMatchUI(Game){
         this.sound.duckStart();
         const voice = { remember: false };
         if (b.who === 'coach'){ voice.pitch = 0.72; voice.rate = Math.min(1.05, (this.S.rate || 1) * 0.95); }
+        else if (b.who === 'rival'){ voice.pitch = 0.55; voice.rate = Math.min(1.05, (this.S.rate || 1) * 0.9); }
         await this.narr.say(b.line, voice);
         if (b.ring) await wait(b.ring);
         this.sound.duckEnd();
@@ -504,6 +506,7 @@ export function installMatchUI(Game){
       'لما الخصم يهجم عليك، القرار بيبقى دفاعي: اضغط، قف قدامه، أو دخل عليه. التدخل القوي ممكن يجيب كارت.',
       'أزرار تحت الماتش: «أعد آخر تعليق» يعيد اللي اتقال، «الحالة» تقولك النتيجة والدقيقة والتسديدات، «التشكيل والتبديلات» تشوف اللاعيبة ولياقتهم وتعمل تبديل.',
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
+      'كل فريق ليه مدرب باسمه، وصوته مختلف. لو إنت متقدم، مدرب الخصم بيغيّر خطته في الشوط التاني عشان يرجع: ممكن يطلع هجوم صريح، أو يضغط عالي عليك. ولو هو متقدم، بيقفل ورا. التعليق بيقولك إمتى غيّر وإيه اللي غيّره.',
       'في الاستراحة بين الشوطين، كابتن سامي المدرب المساعد بيسألك خطة الشوط التاني: تضغط عالي وتطلع عليهم، أو تهدّي اللعب وتمسك الكورة، أو تلعبها طويلة ورا الدفاع. كل خطة ليها طعم مختلف في الشوط التاني، وكابتن سامي بيرجع يقيّمها بعد شوية.',
       'في الفاولات القريبة من المنطقة والركنيات، القرار بيبقى في إيدك: تسدد مباشرة، تعرض في المنطقة، أو تلعبها قصيرة. الإصابة بتوقف اللعب وبتسألك تبدّل المصاب ولا يكمّل، والفار بيراجع الأهداف اللي عليها شك.',
       'لو بتلعب من الكمبيوتر: الأرقام من 1 لـ4 بتختار القرار، حرف R بيعيد آخر تعليق، S بيقولك النتيجة والدقيقة، P بيوقف اللعب، وL بيفتح التشكيل.',
