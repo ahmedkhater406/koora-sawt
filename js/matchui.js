@@ -1,5 +1,5 @@
 // حلقة الماتش: التعليق، الأصوات، القرارات، والحفظ بعد الماتش.
-import { CLUB_BY_ID, STYLE_TEXT, styleOf, starOf } from './data.js';
+import { CLUB_BY_ID, STYLE_TEXT, styleOf, starOf, isDerby } from './data.js';
 import { Match, Shootout } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -21,6 +21,7 @@ export function installMatchUI(Game){
     this.lastLines = [];
     this._crowdMood = null;
     this._crowdSaid = {};
+    this._derbySaid = false;
     await this.sound.unlock();
     this.sound.startCrowd();
     this.updateScoreline();
@@ -51,6 +52,7 @@ export function installMatchUI(Game){
       if (this.mode === 'league') await this.narr.say(`الجولة ${this.S.league.round} من ${this.S.league.totalRounds}.`);
     }
     const oppId = this.M.userSide === 0 ? awayId : homeId;
+    const derby = isDerby(homeId, awayId);
     const oppClub = CLUB_BY_ID[oppId];
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     await this.narr.say(C.scout(oppClub.name, st.name, st.note));
@@ -58,6 +60,12 @@ export function installMatchUI(Game){
     if (oppClub.identity) await this.narr.say(oppClub.identity);
     const star = starOf(oppId);
     if (star) await this.narr.say(`نجم ${oppClub.short}: ${star.name}. خد بالك منه.`);
+    if (derby){
+      this.sound.drum(10, 0.18);
+      try { this.sound.setCrowdMood('hostile'); } catch(e){}
+      await this.narr.say(C.derbyIntro(this.M.sides[this.M.userSide].club.short, oppClub.short));
+      await this.narr.say(C.derbyStakes(oppClub.short));
+    }
     if (this.S.league && this.mode === 'league'){
       const of = L.formFor(this.S.league, oppId, 5);
       const mf = L.formFor(this.S.league, this.S.clubId, 5);
@@ -120,7 +128,8 @@ export function installMatchUI(Game){
     const m = this.M, me = m.userSide;
     const diff = m.score[me] - m.score[1 - me];
     const late = m.minute >= 75;
-    let mood = 'calm';
+    const derby = isDerby(m.sides[0].club.id, m.sides[1].club.id);
+    let mood = derby ? 'hostile' : 'calm';
     if (late && Math.abs(diff) <= 1) mood = diff < 0 ? 'push' : diff > 0 ? 'nervous' : 'hype';
     else if (Math.abs(diff) >= 2) mood = diff > 0 ? 'hype' : 'quiet';
     if (mood === this._crowdMood) return;
@@ -162,6 +171,12 @@ export function installMatchUI(Game){
       const r = this.M.next();
       await this.playBeats(r.beats);
       this.updateCrowdMood();
+      if (isDerby(this.M.sides[0].club.id, this.M.sides[1].club.id) && this.M.minute >= 70 && !this._derbySaid){
+        this._derbySaid = true;
+        const me = this.M.userSide;
+        const winning = this.M.score[me] > this.M.score[1 - me];
+        this.narr.say(C.derbyLine(this.M.sides[me].club.short, this.M.sides[1 - me].club.short, winning));
+      }
       this.updateScoreline();
       this.saveMatch();
       if (this.M.done) break;
@@ -534,6 +549,7 @@ export function installMatchUI(Game){
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
+      'كل فريق ليه غريم، وماتش الغريم (الديربي) ليه طعم مختلف: جمهور معادي من أول دقيقة، وطبل، والتعليق بيقولك الديربي ماشي إزاي في آخر ربع ساعة. تقدر تشوف الديربي الجاي في شاشة البطولة.',
       'الجمهور مش صوت ثابت: بيرتفع لما تكون متقدم، وبيهدي ويبقى قلقان في آخر الماتش وإنت متقدم بهدف، وبينزل بالصوت كله لو إنت متأخر في آخر ربع ساعة. هتحس بالفرق في دمدمة المدرجات نفسها، والتعليق بيقولك الجمهور حاسس بإيه.',
       'كل فريق ليه مدرب باسمه، وصوته مختلف. لو إنت متقدم، مدرب الخصم بيغيّر خطته في الشوط التاني عشان يرجع: ممكن يطلع هجوم صريح، أو يضغط عالي عليك. ولو هو متقدم، بيقفل ورا. التعليق بيقولك إمتى غيّر وإيه اللي غيّره.',
       'في الاستراحة بين الشوطين، كابتن سامي المدرب المساعد بيسألك خطة الشوط التاني: تضغط عالي وتطلع عليهم، أو تهدّي اللعب وتمسك الكورة، أو تلعبها طويلة ورا الدفاع. كل خطة ليها طعم مختلف في الشوط التاني، وكابتن سامي بيرجع يقيّمها بعد شوية.',
