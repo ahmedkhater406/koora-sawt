@@ -1,5 +1,5 @@
 // الشاشات وربط كل حاجة ببعضها.
-import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf } from './data.js';
+import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet } from './data.js';
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -214,14 +214,36 @@ export class Game {
         body.appendChild(el('p', 'card', `الدوري خلص. البطل: ${t[0].name}. فريقك خلص في المركز ${t.findIndex(r => r.id === this.S.clubId) + 1}.`));
         $('#btn-play-fixture').hidden = true; $('#btn-sim-fixture').hidden = true;
         const mine = t.find(r => r.id === this.S.clubId);
+        const pos = t.findIndex(r => r.id === this.S.clubId) + 1;
         if (mine){
           body.appendChild(el('p', null, `موسمك: ${mine.w} فوز، ${mine.d} تعادل، ${mine.l} خسارة. سجلت ${mine.gf} وجالك ${mine.ga}.`));
           const top = Object.keys(this.S.scorers || {}).map(n => ({ n, ...this.S.scorers[n] })).sort((a, b) => b.goals - a.goals)[0];
           if (top) body.appendChild(el('p', null, `هداف الموسم: ${top.n} بـ${top.goals} هدف.`));
         }
+        const objDone = objectiveFor(this.S.clubId);
+        const metDone = objectiveMet(objDone.id, pos);
+        body.appendChild(el('p', 'card', `هدف مجلس الإدارة كان: ${objDone.text}. النتيجة: المركز ${pos} — ${metDone ? 'الهدف اتحقق' : 'الهدف ما اتحققش'}.`));
+        if (!this.S.seasons) this.S.seasons = [];
+        if (!league.settled){
+          league.settled = true;
+          this.S.seasons.push({ season: this.S.seasons.length + 1, pos, pts: mine ? mine.pts : 0, champion: t[0].name, met: metDone });
+          L.save(this.S);
+        }
+        if (this.S.seasons.length){
+          body.appendChild(el('h3', null, 'سجل المواسم'));
+          const hist = el('ul', 'plain');
+          this.S.seasons.slice(-4).reverse().forEach(x => hist.appendChild(el('li', null,
+            `الموسم ${x.season}: المركز ${x.pos} بـ${x.pts} نقطة، البطل ${x.champion}، ${x.met ? 'الهدف اتحقق' : 'الهدف ما اتحققش'}`)));
+          body.appendChild(hist);
+        }
         const nb = el('button', 'big', 'ابدأ موسم جديد');
         nb.type = 'button';
-        nb.addEventListener('click', () => { this.S.league = L.newLeague(); L.save(this.S); this.renderLeague(); });
+        nb.addEventListener('click', () => {
+          this.S.league = L.newLeague();
+          L.save(this.S);
+          this.renderLeague();
+          this.narr.say(`موسم جديد. هدف مجلس الإدارة: ${objectiveFor(this.S.clubId).text}.`);
+        });
         body.appendChild(nb);
       } else if (fx){
         $('#btn-play-fixture').disabled = false; $('#btn-sim-fixture').disabled = false;
@@ -230,8 +252,15 @@ export class Game {
         const oppId = fx.home === this.S.clubId ? fx.away : fx.home;
         const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
         body.appendChild(el('p', null, `الخصم ${CLUB_BY_ID[oppId].name} بيلعب ${st.name}: ${st.note}.`));
+        const played = league.fixtures.some(f => f.hs !== null);
         const pos = L.tableFor(league).findIndex(r => r.id === this.S.clubId) + 1;
-        body.appendChild(el('p', null, `فريقك في المركز ${pos} في الدوري.`));
+        const objText = objectiveFor(this.S.clubId).text;
+        if (played){
+          body.appendChild(el('p', null, `فريقك في المركز ${pos} في الدوري.`));
+          body.appendChild(el('p', null, C.objectiveLine(objText, pos)));
+        } else {
+          body.appendChild(el('p', null, `الدوري لسه ما بدأش. هدف مجلس الإدارة: ${objText}.`));
+        }
         const form = L.formFor(league, this.S.clubId, 5);
         if (form.length) body.appendChild(el('p', null, `آخر ${form.length} ماتشات: ${L.formText(form)}.`));
         const stk = L.streakFor(league, this.S.clubId);
@@ -254,8 +283,15 @@ export class Game {
     if (done){
       const t2 = L.tableFor(this.S.league);
       const mine2 = t2.find(r => r.id === this.S.clubId);
+      const pos2 = t2.findIndex(r => r.id === this.S.clubId) + 1;
       this.show('league', { focus: true });
-      if (mine2) this.narr.say(C.seasonSummary(t2[0].name, t2.findIndex(r => r.id === this.S.clubId) + 1, mine2.w, mine2.d, mine2.l, mine2.gf, mine2.ga));
+      if (mine2){
+        this.narr.say(C.seasonSummary(t2[0].name, pos2, mine2.w, mine2.d, mine2.l, mine2.gf, mine2.ga));
+        const obj2 = objectiveFor(this.S.clubId);
+        const met2 = objectiveMet(obj2.id, pos2);
+        try { this.sound.knock(); } catch(e){}
+        this.narr.say(C.chairVerdict(CLUB_BY_ID[this.S.clubId].short, met2, pos2, obj2.text), { pitch: 0.62, rate: 0.92 });
+      }
     } else {
       this.show('league', { speak: 'البطولة. اختار من الأزرار اللي تحت.' });
     }
