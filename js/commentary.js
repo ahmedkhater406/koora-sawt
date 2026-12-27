@@ -431,7 +431,7 @@ export const C = {
   shootoutWin: (club, myG, opG) => `خلصت الترجيح ${myG} مقابل ${opG}! ${club} كسبت وطلعت للدور اللي بعده.`,
   shootoutLose: (club, myG, opG) => `خلصت الترجيح ${myG} مقابل ${opG}. ${club} كسبت، وإحنا خرجنا من الكأس.`,
   coachIntro: (coach, short, styleName) => pickFresh('coachIntro', [
-    `على الدكة: ${coach}، مدرب ${short}. بيحب ${styleName}.`,
+    `على الدكة: ${coach}، مدرب ${short}. أسلوبه ${styleName}.`,
     `${coach} واقف على الخط بيدّي تعليمات لـ${short}. أسلوبه ${styleName}.`,
     `${coach}، مدرب ${short}، مش مبسوط من حاجة. متوقع منه ${styleName}.`
   ]),
