@@ -322,6 +322,41 @@ export const C = {
     { id: 'fk-cross', label: 'اعرض في المنطقة' },
     { id: 'fk-short', label: 'مرر قصير وكمّل' }
   ],
+  counterStart: (player, short) => pickFresh('ctStart', [
+    `الكورة بقت لـ${short}، و${player} طالع بيها بسرعة. هجمة مرتدة!`,
+    `${player} خد الكورة وبيجري. الدفاع لسه راجع. هجمة مرتدة!`,
+    `مرتدة! ${short} طالعين بسرعة، و${player} على الكورة.`
+  ]),
+  counterChoices: () => [
+    { id: 'ct-run', label: 'انطلق بالكورة وعدّيهم' },
+    { id: 'ct-wide', label: 'مررها على الطرف واعرض' },
+    { id: 'ct-through', label: 'العبها ورا الدفاع' },
+    { id: 'ct-hold', label: 'ارجع بالكورة وهدّي اللعب' }
+  ],
+  counterRunOk: (player) => pickFresh('ctRunOk', [
+    `${player} جري بالكورة وعدّى مدافع، وبقى قريب من المنطقة.`,
+    `${player} انطلق بسرعة والدفاع بيتفرج. بقى في نص ملعبهم.`
+  ]),
+  counterRunBad: (defender) => pickFresh('ctRunBad', [
+    `${defender} لحقه ودخل فيه وخد الكورة. المرتدة اتقتلت.`,
+    `${defender} وقف في طريقه، والمرتدة خلصت.`
+  ]),
+  counterWideOk: (player, header) => pickFresh('ctWideOk', [
+    `${player} مررها على الطرف، والعرضية وصلت لـ${header}.`,
+    `كورة على الطرف بسرعة، والعرضية في المنطقة عند ${header}.`
+  ]),
+  counterWideBad: (defender) => pickFresh('ctWideBad', [
+    `${defender} قطع العرضية، والمرتدة خلصت.`,
+    `العرضية كانت ضعيفة، و${defender} شالها.`
+  ]),
+  counterThroughOk: (player) => pickFresh('ctThroughOk', [
+    `تمريرة بين المدافعين، و${player} لوحده قدام المرمى!`,
+    `${player} انطلق ورا الدفاع، والكورة وصلته في العمق.`
+  ]),
+  counterHold: (player) => pickFresh('ctHold', [
+    `${player} رجع بالكورة وهدّى اللعب. المرتدة اتلغت، بس الكورة معاك.`,
+    `هدّيت اللعب، والكورة بقت في النص مع ${player}.`
+  ]),
   defCornerAsk: (short) => pickFresh('defCornerAsk', [
     `${short} واقفين على الركنية، والمنطقة اتملت. إنت اللي هتقود الدفاع: نقف إزاي؟`,
     `الكورة في الركنية، و${short} كلهم طالعين. ازاي نتعامل معاهم؟`,
