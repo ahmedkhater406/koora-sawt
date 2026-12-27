@@ -96,6 +96,24 @@ export function strengthOf(club, part){
   return base;
 }
 
+// هدف مجلس الإدارة بيتحدد من قوة الفريق
+export function objectiveFor(clubId){
+  const c = CLUB_BY_ID[clubId];
+  if (!c) return { id: 'top8', text: 'المركز الثامن أو أحسن' };
+  const pow = (c.att + c.mid + c.def) / 3;
+  if (pow >= 80) return { id: 'title', text: 'الفوز بلقب الدوري' };
+  if (pow >= 77) return { id: 'top4', text: 'المركز الرابع أو أحسن' };
+  if (pow >= 74) return { id: 'top8', text: 'المركز الثامن أو أحسن' };
+  return { id: 'survive', text: 'الهروب من المراكز التلاتة الأخيرة' };
+}
+
+export function objectiveMet(id, pos){
+  if (id === 'title') return pos === 1;
+  if (id === 'top4') return pos <= 4;
+  if (id === 'top8') return pos <= 8;
+  return pos <= 9;
+}
+
 export const COMPETITIONS = {
   league: { id:'league', name:'الدوري المصري الخيالي', teamCount:12 },
   cup:    { id:'cup',    name:'كأس النيل',             teamCount:8  }
