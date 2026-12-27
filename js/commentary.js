@@ -322,6 +322,41 @@ export const C = {
     { id: 'fk-cross', label: 'اعرض في المنطقة' },
     { id: 'fk-short', label: 'مرر قصير وكمّل' }
   ],
+  defCornerAsk: (short) => pickFresh('defCornerAsk', [
+    `${short} واقفين على الركنية، والمنطقة اتملت. إنت اللي هتقود الدفاع: نقف إزاي؟`,
+    `الكورة في الركنية، و${short} كلهم طالعين. ازاي نتعامل معاهم؟`,
+    `ركنية خطيرة. ${short} بيدفعوا بلاعيبة كتير. قرارك إيه في الدفاع؟`
+  ]),
+  defCornerChoices: () => [
+    { id: 'dc-man', label: 'اقف رجل لرجل معاهم' },
+    { id: 'dc-zone', label: 'اقفوا منطقة وغطوا المساحة' },
+    { id: 'dc-keeper', label: 'خلي الحارس يخرج ويمسكها' }
+  ],
+  defManOk: (defender) => pickFresh('defManOk', [
+    `${defender} لازق في مهاجمه ومخليهوش يتنفس، والكورة اتشالت.`,
+    `رجل لرجل صح! ${defender} طلع معاه في الهوا وشتت الكورة.`,
+    `${defender} ما سابش مهاجمه يعمل حاجة. العرضية اتشالت.`
+  ]),
+  defManBad: (header) => pickFresh('defManBad', [
+    `الراجل بتاعه سبقه! ${header} طلع لوحده في الهوا.`,
+    `الدفاع اتلخبط في الرجل لرجل، و${header} لقي مساحة.`
+  ]),
+  defZoneOk: () => pickFresh('defZoneOk', [
+    'المنطقة متغطية كويس، وأول كورة اتشالت برة.',
+    'الدفاع واقف في مكانه، والعرضية ماتت في المنطقة.'
+  ]),
+  defZoneBad: () => pickFresh('defZoneBad', [
+    'المنطقة فيها مساحة، والكورة وصلت لراس حد لوحده.',
+    'التغطية ما كانتش كاملة، والخصم وصل للكورة.'
+  ]),
+  defKeeperOk: (keeper) => pickFresh('defKeeperOk', [
+    `${keeper} خرج وسط الزحمة وامسك الكورة في إيده.`,
+    `الحارس ${keeper} طلع شجاع ومسك العرضية قبل أي حد.`
+  ]),
+  defKeeperBad: (keeper) => pickFresh('defKeeperBad', [
+    `${keeper} خرج ومش لاحق، والمرمى بقى فاضي!`,
+    `الحارس ${keeper} اتلخبط في الخروج، والكورة عدّته!`
+  ]),
   cornerChoices: () => [
     { id: 'ck-lift', label: 'ارفعها في المنطقة' },
     { id: 'ck-short', label: 'قصة قصيرة' }
