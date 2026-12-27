@@ -39,6 +39,7 @@ export class Match {
     this.halfScore = [0, 0];
     this.halfShots = [0, 0];
     this._talkChecked = false;
+    this._coachDone = false;
     resetCommentary();
   }
 
@@ -180,6 +181,9 @@ export class Match {
         return { beats: [{ line: C.added(this.added2) }], pending: null };
       }
     }
+
+    const coachBeat = this._managerBeat();
+    if (coachBeat) return coachBeat;
 
     if (this.phase === 'second' && this.talkId && !this._talkChecked && this.minute >= 58){
       this._talkChecked = true;
@@ -492,6 +496,24 @@ export class Match {
     return this._shot(opp, attacker, 1.0, beats);
   }
 
+  // مدرب الخصم بيغيّر خطته على حسب النتيجة
+  _managerBeat(){
+    if (this._coachDone || this.phase !== 'second') return null;
+    const opp = 1 - this.userSide;
+    const diff = this.score[this.userSide] - this.score[opp];
+    const m = this.minute;
+    const club = this.sides[opp].club;
+    let plan = null;
+    if (m >= 55 && diff >= 2 && this.styles[opp] !== 'pressing') plan = 'pressing';
+    else if (m >= 62 && diff === 1 && this.styles[opp] !== 'attacking') plan = 'attacking';
+    else if (m >= 72 && diff <= -1 && this.styles[opp] !== 'defensive') plan = 'defensive';
+    if (!plan) return null;
+    this._coachDone = true;
+    this.styles[opp] = plan;
+    this._log(`${this.minute}′ ${club.coach || 'مدرب الخصم'} غيّر خطة ${club.short}`);
+    return { beats: [{ who: 'rival', line: C.coachReaction(club.coach || 'مدرب الخصم', club.short, plan), sound: 'turnCue' }], pending: null };
+  }
+
   _talk(actionId){
     const plans = {
       'talk-push':   { att: 5, mid: 3, def: -4 },
@@ -608,7 +630,7 @@ export class Match {
       said1: this._saidAdded1, said2: this._saidAdded2,
       landmarks: this._landmarks, goalCount: this.goalCount,
       talk: this.talk, talkId: this.talkId, halfScore: this.halfScore,
-      halfShots: this.halfShots, talkChecked: this._talkChecked,
+      halfShots: this.halfShots, talkChecked: this._talkChecked, coachDone: this._coachDone,
       events: this.events, userSide: this.userSide,
       pending: this.pending, pendingPlayer: this.pendingPlayer,
       injuryPending: this.injuryPending,
@@ -634,7 +656,7 @@ export class Match {
     m._landmarks = data.landmarks || {}; m.goalCount = data.goalCount || {};
     m.talk = data.talk || null; m.talkId = data.talkId || null;
     m.halfScore = data.halfScore || [0, 0]; m.halfShots = data.halfShots || [0, 0];
-    m._talkChecked = !!data.talkChecked;
+    m._talkChecked = !!data.talkChecked; m._coachDone = !!data.coachDone;
     m.events = data.events || []; m.pending = data.pending || null;
     m.pendingPlayer = data.pendingPlayer || null; m.injuryPending = data.injuryPending || null;
     m.sides = data.sides.map((s, i) => ({
