@@ -455,6 +455,19 @@ export const C = {
     };
     return pickFresh('coachRe-' + plan, pools[plan] || pools.attacking);
   },
+  objectiveLine: (objText, pos) => `هدف مجلس الإدارة: ${objText}. إنت دلوقتي في المركز ${pos}.`,
+  chairVerdict: (short, met, pos, objText) => {
+    if (met) return pickFresh('chairOK', [
+      `رئيس النادي دخل غرفة الملابس: مجلس الإدارة راضي. الهدف كان ${objText}، وإنت خلصت في المركز ${pos}. شغل كويس، ولسه في طموح أكبر.`,
+      `رئيس النادي بيقولك إن الإدارة مبسوطة: المركز ${pos} أحسن من اللي كانوا عايزينه.`,
+      `رئيس النادي سلّم عليك: ${objText}، وإنت عملتها. الإدارة معاك الموسم الجاي.`
+    ]);
+    return pickFresh('chairNo', [
+      `رئيس النادي دخل غرفة الملابس وشكله مش مبسوط: الهدف كان ${objText}، وإنت خلصت في المركز ${pos}.`,
+      `رئيس النادي بيقولك إن الإدارة مش راضية: المركز ${pos} أقل من المطلوب.`,
+      `رئيس النادي: المطلوب كان ${objText}. المركز ${pos} مش كفاية.`
+    ]);
+  },
   manOfMatch: (name, club) => `أحسن لاعب في الماتش: ${name} من ${club}.`,
   topScorerNote: (name, goals) => `هداف الدوري لحد دلوقتي: ${name} بـ${goals} هدف.`
 };
