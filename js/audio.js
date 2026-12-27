@@ -125,7 +125,7 @@ export class Sound {
   setCrowdMood(mood){
     this.mood = mood;
     if (!this.ctx || !this.crowdBus) return;
-    const levels = { calm: 0.07, hype: 0.125, push: 0.15, nervous: 0.045, quiet: 0.03 };
+    const levels = { calm: 0.07, hype: 0.125, push: 0.15, nervous: 0.045, quiet: 0.03, hostile: 0.14 };
     const target = levels[mood] != null ? levels[mood] : 0.07;
     this.crowdLevel = target;
     const t = this.ctx.currentTime;
