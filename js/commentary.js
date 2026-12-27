@@ -322,6 +322,18 @@ export const C = {
     { id: 'fk-cross', label: 'اعرض في المنطقة' },
     { id: 'fk-short', label: 'مرر قصير وكمّل' }
   ],
+  derbyIntro: (myShort, rivalShort) => pickFresh('derbyIntro', [
+    `ديربي! ${myShort} ضد ${rivalShort}. المدرجات مليانة، والجمهور مش هيسامح حد.`,
+    `ماتش الغريم. ${myShort} و${rivalShort}. النهاردة مفيش أعذار، والجمهور عايز الفوز بس.`,
+    `ديربي ${myShort} و${rivalShort}. الاتنين بيكرهوا الخسارة في الماتش ده أكتر من أي ماتش تاني.`
+  ]),
+  derbyStakes: (rivalShort) => pickFresh('derbyStakes', [
+    `الفوز على ${rivalShort} بيساوي أكتر من تلات نقاط: بيساوي سنة كاملة من الكلام في المدينة.`,
+    `الخسارة في الديربي مش بتتنسي. الجمهور بيفضل يفتكرها لآخر الموسم.`
+  ]),
+  derbyLine: (myShort, rivalShort, winning) => winning
+    ? `جمهور ${myShort} بيغني في وش جمهور ${rivalShort}. الديربي في إيدك لحد دلوقتي.`
+    : `جمهور ${rivalShort} بيشتّم وبيزعّق. الديربي مش ماشي زي ما إحنا عايزين.`,
   crowdMoodLine: (mood, short) => {
     if (mood === 'push') return pickFresh('crowdPush', [
       `جمهور ${short} حس بالخطر ونزل بالصوت كله، وبقى بيشد الفريق.`,
