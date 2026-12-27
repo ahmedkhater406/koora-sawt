@@ -430,6 +430,31 @@ export const C = {
   ]),
   shootoutWin: (club, myG, opG) => `خلصت الترجيح ${myG} مقابل ${opG}! ${club} كسبت وطلعت للدور اللي بعده.`,
   shootoutLose: (club, myG, opG) => `خلصت الترجيح ${myG} مقابل ${opG}. ${club} كسبت، وإحنا خرجنا من الكأس.`,
+  coachIntro: (coach, short, styleName) => pickFresh('coachIntro', [
+    `على الدكة: ${coach}، مدرب ${short}. بيحب ${styleName}.`,
+    `${coach} واقف على الخط بيدّي تعليمات لـ${short}. أسلوبه ${styleName}.`,
+    `${coach}، مدرب ${short}، مش مبسوط من حاجة. متوقع منه ${styleName}.`
+  ]),
+  coachReaction: (coach, short, plan) => {
+    const pools = {
+      attacking: [
+        `${coach} بيصرخ على لاعيبة ${short}: اطلعوا! بقى بيلعب هجوم صريح ومحدش راجع ورا.`,
+        `${coach} زوّد مهاجم وقلّل واحد من الوسط. ${short} بقى هجوم على الآخر.`,
+        `${coach} مش راضي بالنتيجة، ورمى كل حاجة قدام. ${short} بقى هجومي.`
+      ],
+      defensive: [
+        `${coach} بيقفل ${short} ورا، وبقى بيدافع بالكل ومش طالع من نصه.`,
+        `${coach} بيدخّل مدافع مكان مهاجم. ${short} بقى بيحافظ على النتيجة.`,
+        `${coach} طلب من ${short} يهدّوا ويرجعوا ورا. الدفاع بقى متكتل.`
+      ],
+      pressing: [
+        `${coach} بيزعّق: اضغطوا! ${short} بقى يضغط عالي على حامل الكورة.`,
+        `${coach} رفع خط الضغط. ${short} بقى بيلاحقك في كل حتة.`,
+        `${coach} طلب ضغط عالي من ${short}، ومحدش فيهم واقف مكانه.`
+      ]
+    };
+    return pickFresh('coachRe-' + plan, pools[plan] || pools.attacking);
+  },
   manOfMatch: (name, club) => `أحسن لاعب في الماتش: ${name} من ${club}.`,
   topScorerNote: (name, goals) => `هداف الدوري لحد دلوقتي: ${name} بـ${goals} هدف.`
 };
