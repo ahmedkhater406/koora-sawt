@@ -19,6 +19,8 @@ export function installMatchUI(Game){
     this.saveMatch();
     this.paused = false;
     this.lastLines = [];
+    this._crowdMood = null;
+    this._crowdSaid = {};
     await this.sound.unlock();
     this.sound.startCrowd();
     this.updateScoreline();
@@ -100,6 +102,7 @@ export function installMatchUI(Game){
     this.updateScoreline();
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false;
     this.show('match', { focus: false });
+    this._crowdMood = null; this._crowdSaid = {};
     this.narr.say(`كمّلنا الماتش من الدقيقة ${m.minute}. النتيجة ${m.homeName} ${m.score[0]} مقابل ${m.score[1]} ${m.awayName}.`);
     if (m.pending) this.renderActions(m.pending);
     else this.loop();
@@ -109,6 +112,28 @@ export function installMatchUI(Game){
     if (!this.M) return;
     const m = this.M;
     $('#match-teams').textContent = `${m.homeName} ${m.score[0]} — ${m.score[1]} ${m.awayName} (الدقيقة ${m.minute})`;
+  };
+
+  // مزاج الجمهور بيتغيّر مع النتيجة والدقايق
+  Game.prototype.updateCrowdMood = function(){
+    if (!this.M) return;
+    const m = this.M, me = m.userSide;
+    const diff = m.score[me] - m.score[1 - me];
+    const late = m.minute >= 75;
+    let mood = 'calm';
+    if (late && Math.abs(diff) <= 1) mood = diff < 0 ? 'push' : diff > 0 ? 'nervous' : 'hype';
+    else if (Math.abs(diff) >= 2) mood = diff > 0 ? 'hype' : 'quiet';
+    if (mood === this._crowdMood) return;
+    this._crowdMood = mood;
+    try { this.sound.setCrowdMood(mood); } catch(e){}
+    if (mood === 'push' || mood === 'nervous' || mood === 'hype'){
+      if (!this._crowdSaid) this._crowdSaid = {};
+      if (!this._crowdSaid[mood]){
+        this._crowdSaid[mood] = true;
+        const line = C.crowdMoodLine(mood, this.M.sides[me].club.short);
+        if (line) this.narr.say(line);
+      }
+    }
   };
 
   Game.prototype.playBeats = async function(beats){
@@ -136,6 +161,7 @@ export function installMatchUI(Game){
     while (this.M && !this.M.done && !this.paused && !this.overlay){
       const r = this.M.next();
       await this.playBeats(r.beats);
+      this.updateCrowdMood();
       this.updateScoreline();
       this.saveMatch();
       if (this.M.done) break;
@@ -508,6 +534,7 @@ export function installMatchUI(Game){
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
+      'الجمهور مش صوت ثابت: بيرتفع لما تكون متقدم، وبيهدي ويبقى قلقان في آخر الماتش وإنت متقدم بهدف، وبينزل بالصوت كله لو إنت متأخر في آخر ربع ساعة. هتحس بالفرق في دمدمة المدرجات نفسها، والتعليق بيقولك الجمهور حاسس بإيه.',
       'كل فريق ليه مدرب باسمه، وصوته مختلف. لو إنت متقدم، مدرب الخصم بيغيّر خطته في الشوط التاني عشان يرجع: ممكن يطلع هجوم صريح، أو يضغط عالي عليك. ولو هو متقدم، بيقفل ورا. التعليق بيقولك إمتى غيّر وإيه اللي غيّره.',
       'في الاستراحة بين الشوطين، كابتن سامي المدرب المساعد بيسألك خطة الشوط التاني: تضغط عالي وتطلع عليهم، أو تهدّي اللعب وتمسك الكورة، أو تلعبها طويلة ورا الدفاع. كل خطة ليها طعم مختلف في الشوط التاني، وكابتن سامي بيرجع يقيّمها بعد شوية.',
       'في الفاولات القريبة من المنطقة والركنيات، القرار بيبقى في إيدك: تسدد مباشرة، تعرض في المنطقة، أو تلعبها قصيرة. ولما الخصم ياخد ركنية، إنت اللي بتختار الدفاع: رجل لرجل، ولا منطقة، ولا الحارس يخرج ويمسكها. الحارس الخروج بيعرّض مرماك لخطر لو ما لحقش. الإصابة بتوقف اللعب وبتسألك تبدّل المصاب ولا يكمّل، والفار بيراجع الأهداف اللي عليها شك.',
