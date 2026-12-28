@@ -8,6 +8,7 @@ import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
+import * as SERVER from './server.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -176,6 +177,7 @@ export class Game {
       if (this.S.mode && this.S.seenWelcome) this.renderBoard();
       else this.show('welcome', { focus: true });
       this.firstWords('أهلًا بيك في كورة صوت. اللعبة جاهزة. اختار مين يقرأ لك التعليق: قارئ الشاشة، ولا صوت اللعبة.');
+      setTimeout(() => this.syncServer(), 0);
       bootNews.forEach(n => this.narr.say(n));
       this._startTournamentClock();
       return;
@@ -183,6 +185,7 @@ export class Game {
     this.renderHome();
     bootNews.forEach(n => this.narr.say(n));
     this._startTournamentClock();
+    setTimeout(() => this.syncServer(), 0);
   }
 
   // ---------- البطولات اللي بتشتغل لوحدها ----------
@@ -389,6 +392,9 @@ export class Game {
       }
     }
     news.push(...this.catchUpIntl());
+    if (sync.delta > 0){
+      setTimeout(() => { this.pushAllResults(); SERVER.saveCareer(this.S); }, 0);
+    }
     if (sync.delta > 0 && this.S.clubId){
       const bid = CAREER.maybeBid(this.S, this.ensureSquad(), this.S.clubId);
       if (bid){
@@ -1034,6 +1040,67 @@ export class Game {
     body.appendChild(ul);
     this.show('league', { focus: false });
     this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
+  }
+
+  // ---------- السيرفر: تسجيل البطولات ونتايجها ----------
+  compMetaList(){
+    const out = [];
+    if (this.S.league) out.push({ meta: SERVER.leagueMeta(this.S.league), fixtures: this.S.league.fixtures, kind: 'league' });
+    if (this.S.cup) out.push({ meta: SERVER.cupMeta(this.S.cup), fixtures: this.S.cup.ties, kind: 'cup' });
+    if (this.S.intl) out.push({ meta: SERVER.intlMeta(this.S.intl), fixtures: this.S.intl.fixtures || this.S.intl.ties, kind: 'intl' });
+    return out;
+  }
+
+  // بنسجّل البطولات على السيرفر، وبنجيب أي نتايج اتحسبت هناك وهو مش موجود
+  async syncServer(){
+    try {
+      let applied = 0;
+      for (const c of this.compMetaList()){
+        await SERVER.registerComp(c.meta);
+        applied += await SERVER.pullInto(c.fixtures, c.meta);
+      }
+      if (applied){
+        L.save(this.S);
+        const news = this.catchUpTournaments();
+        news.forEach(n => this.narr.say(n));
+        if (!document.querySelector('#screen-match').hidden) {} else this.renderHome();
+      }
+      await this.pushAllResults();
+      await this.syncCareer();
+    } catch(e){}
+  }
+
+  async pushAllResults(){
+    try {
+      for (const c of this.compMetaList()){
+        for (const m of c.meta.fixtures){
+          const f = c.fixtures.find(x => x.home === m.home && x.away === m.away && (x.round === undefined || x.round === m.round));
+          if (f && f.hs !== null && f.hs !== undefined){
+            await SERVER.pushResult(c.meta, m.round, m.idx, m.home, m.away, f.hs, f.as);
+          }
+        }
+      }
+    } catch(e){}
+  }
+
+  // الكارير على السيرفر: بنرفعه بعد كل ماتش، وبنسترجعه على جهاز جديد
+  async syncCareer(){
+    try {
+      const res = await SERVER.loadCareer();
+      if (!res || !res.state){ await SERVER.saveCareer(this.S); return; }
+      if (!this.S.clubId && res.state.clubId){
+        this.S = Object.assign(L.defaultState(), res.state);
+        L.save(this.S);
+        this.renderHome();
+        this.narr.say('لقيت كاريرك المحفوظ على السيرفر، وحمّلته على الجهاز ده.');
+        return;
+      }
+      if ((res.updatedAt || 0) > (this.S.savedAt || 0) + 60000){
+        this.S.serverCareer = res;
+        this.narr.say('فيه كارير أحدث على السيرفر من جهاز تاني. لو عايز تحمّله قول لي.');
+      }
+      await SERVER.saveCareer(this.S);
+    } catch(e){}
   }
 
   // ---------- تثبيت اللعبة على الشاشة ----------
