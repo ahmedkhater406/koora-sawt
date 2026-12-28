@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS fixtures (
   home TEXT,
   away TEXT,
   hs INTEGER,
-  as INTEGER,
+  "as" INTEGER,
   by_player INTEGER DEFAULT 0,
   PRIMARY KEY (comp_id, round, idx)
 );
