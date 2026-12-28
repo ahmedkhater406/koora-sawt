@@ -128,6 +128,15 @@ export class Game {
     else this.show('home');
   }
 
+  // أول كلام في اللعبة: بيتبعت لقارئ الشاشة ولصوت اللعبة مع بعض، عشان مهما كان الجهاز الصوت ما يسكتش
+  firstWords(line){
+    try {
+      const live = document.getElementById('live');
+      if (live){ live.setAttribute('aria-live', 'polite'); live.textContent = ''; setTimeout(() => { live.textContent = line; }, 80); }
+    } catch(e){}
+    this.narr.say(line);
+  }
+
   boot(){
     // لو الجهاز مفيهوش صوت عربي، نرجع لقارئ الشاشة أحسن من تعليق مقطوع
     if (this.S.mode === 'tts' && this.narr.supported){
@@ -142,10 +151,12 @@ export class Game {
     this.narr.setRate(this.S.rate);
     this.narr.setVolume(this.S.voiceVolume != null ? this.S.voiceVolume : 0.8);
     this.sound.setVolume(this.S.volume);
-    const bootNews = this.catchUpTournaments();
+    let bootNews = [];
+    try { bootNews = this.catchUpTournaments(); } catch(e){ bootNews = []; }
     if (!this.S.clubId){
       if (this.S.mode && this.S.seenWelcome) this.renderBoard();
       else this.show('welcome', { focus: true });
+      this.firstWords('أهلًا بيك في كورة صوت. اللعبة جاهزة. اختار مين يقرأ لك التعليق: قارئ الشاشة، ولا صوت اللعبة.');
       bootNews.forEach(n => this.narr.say(n));
       this._startTournamentClock();
       return;
