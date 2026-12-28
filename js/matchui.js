@@ -199,6 +199,7 @@ export function installMatchUI(Game){
         this.sound.duckStart();
         const voice = { remember: false };
         if (b.who === 'coach'){ voice.pitch = 0.72; voice.rate = Math.min(1.05, (this.S.rate || 1) * 0.95); }
+        else if (b.who === 'captain'){ voice.pitch = 0.82; voice.rate = Math.min(1.1, (this.S.rate || 1) * 1.0); }
         else if (b.who === 'rival'){ voice.pitch = 0.55; voice.rate = Math.min(1.05, (this.S.rate || 1) * 0.9); }
         await this.narr.say(b.line, voice);
         if (b.ring) await wait(b.ring);
