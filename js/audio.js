@@ -7,7 +7,7 @@ export class Sound {
     this.sfx = null;
     this.crowdBus = null;
     this.duckNode = null;
-    this.crowdLevel = 0.12;
+    this.crowdLevel = 0.16;
     this.enabled = true;
     this.volume = 0.9;
     this._crowdSrcs = [];
@@ -25,7 +25,7 @@ export class Sound {
     this.master.gain.value = this.volume;
     this.master.connect(this.ctx.destination);
     this.sfx = this.ctx.createGain();
-    this.sfx.gain.value = 1.3;
+    this.sfx.gain.value = 1.9;
     this.sfx.connect(this.master);
     this.duckNode = this.ctx.createGain();
     this.duckNode.gain.value = 1;
@@ -125,7 +125,7 @@ export class Sound {
   setCrowdMood(mood){
     this.mood = mood;
     if (!this.ctx || !this.crowdBus) return;
-    const levels = { calm: 0.12, hype: 0.2, push: 0.23, nervous: 0.075, quiet: 0.05, hostile: 0.22 };
+    const levels = { calm: 0.16, hype: 0.26, push: 0.3, nervous: 0.09, quiet: 0.06, hostile: 0.28 };
     const target = levels[mood] != null ? levels[mood] : 0.12;
     this.crowdLevel = target;
     const t = this.ctx.currentTime;
