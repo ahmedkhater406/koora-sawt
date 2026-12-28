@@ -11,7 +11,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 export function installMatchUI(Game){
 
   Game.prototype.startMatch = async function(homeId, awayId, userSide, mode, fixture){
-    this.M = new Match({ homeId, awayId, userSide });
+    // الموقوفين من الماتش اللي فات
+    const myClubId = this.S.clubId;
+    const disc = this.S.discipline || (this.S.discipline = {});
+    const suspended = [];
+    for (const name of Object.keys(disc)){
+      const rec = disc[name];
+      if (rec && rec.ban > 0 && (!rec.club || rec.club === myClubId)){
+        suspended.push(name);
+        rec.ban--;
+        if (rec.ban <= 0 && !rec.yellow) delete disc[name];
+        else if (rec.ban <= 0) rec.ban = 0;
+      }
+    }
+    L.save(this.S);
+    this.M = new Match({ homeId, awayId, userSide, suspended });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
     this.fixture = fixture;
@@ -28,6 +42,9 @@ export function installMatchUI(Game){
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false;
     this.show('match', { focus: false });
     $('#match-actions').innerHTML = '';
+    if (suspended.length){
+      await this.narr.say(`النهاردة من غير ${suspended.join(' و')}: موقوف من الماتش اللي فات، والبدلاء بياخدوا مكانهم.`);
+    }
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
@@ -419,7 +436,27 @@ export function installMatchUI(Game){
         this.S.scorers[g.scorer] = cur;
       }
     }
+    // الكروت والايقافات للماتش الجاي
+    if (!this.S.discipline) this.S.discipline = {};
+    const meSide = m.sides[m.userSide];
+    const myClub = this.S.clubId;
+    const bannedNow = [];
+    for (const y of meSide.yellows){
+      const rec = this.S.discipline[y.player] || (this.S.discipline[y.player] = { yellow: 0, ban: 0, club: myClub });
+      rec.yellow++;
+      rec.club = myClub;
+      if (rec.yellow % 2 === 0){ rec.ban = (rec.ban || 0) + 1; bannedNow.push(y.player); }
+    }
+    for (const r of meSide.reds){
+      const rec = this.S.discipline[r.player] || (this.S.discipline[r.player] = { yellow: 0, ban: 0, club: myClub });
+      rec.ban = (rec.ban || 0) + 1;
+      rec.club = myClub;
+      bannedNow.push(r.player);
+    }
     L.save(this.S);
+    if (bannedNow.length){
+      await this.narr.say(`${[...new Set(bannedNow)].join(' و')} كمل بالأصفر أو الأحمر، ومش هيلعب الماتش الجاي.`);
+    }
     const motm = m.manOfTheMatch();
     if (motm) this.narr.say(C.manOfMatch(motm.name, motm.club));
     const meIdx = m.userSide;
@@ -573,6 +610,7 @@ export function installMatchUI(Game){
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
+      'الكروت بتتحسب في الموسم: لاعب ياخد كارت أحمر أو أصفر تاني في الموسم بيغيب عن الماتش اللي بعده، وبديله بينزل مكانه. هتلاقي الموقوفين في شاشة البطولة، والتعليق بيقولك مين مش هيلعب.',
       'الكاس ليه حكاية: ربع نهائي، وبعده نصف نهائي، والنهائي في استاد النيل الأولمبي بحضور جمهور الفريقين. لو كسبت النهائي فيه حفل تسليم الكاس مع مدربك وجمهورك.',
       'كل فريق ليه غريم، وماتش الغريم (الديربي) ليه طعم مختلف: جمهور معادي من أول دقيقة، وطبل، والتعليق بيقولك الديربي ماشي إزاي في آخر ربع ساعة. تقدر تشوف الديربي الجاي في شاشة البطولة.',
       'الجمهور مش صوت ثابت: بيرتفع لما تكون متقدم، وبيهدي ويبقى قلقان في آخر الماتش وإنت متقدم بهدف، وبينزل بالصوت كله لو إنت متأخر في آخر ربع ساعة. هتحس بالفرق في دمدمة المدرجات نفسها، والتعليق بيقولك الجمهور حاسس بإيه.',
