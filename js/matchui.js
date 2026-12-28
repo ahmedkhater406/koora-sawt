@@ -6,6 +6,7 @@ import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
+import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 
 const $ = s => document.querySelector(s);
