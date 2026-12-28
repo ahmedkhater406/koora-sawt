@@ -386,14 +386,41 @@ export function installMatchUI(Game){
   Game.prototype.quitMatch = async function(){
     if (!this.M) return;
     this.overlay = false; this.paused = false;
+    const m = this.M;
+    let sh = m.score[0], sa = m.score[1];
+    const me = m.userSide;
+    let counted = false;
+    let line = '';
+    if (this.mode === 'league' && this.fixture){
+      const round = this.S.league.round;
+      this.fixture.hs = sh; this.fixture.as = sa;
+      L.finishRound(this.S.league, this.S.clubId);
+      this.pushEvent(`الجولة ${round} (انسحاب): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      counted = true;
+      line = `خرجت من الماتش، والنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. الماتش خلص خلاص ومينفعش يتلعب تاني.`;
+    } else if (this.mode === 'cup' && this.fixture){
+      // الانسحاب في الكأس: لو متعادل، الخصم هو اللي بيكمل
+      this.fixture.hs = sh; this.fixture.as = sa;
+      const level = sh === sa;
+      this.fixture.winner = level ? (me === 0 ? this.fixture.away : this.fixture.home)
+        : (sh > sa ? this.fixture.home : this.fixture.away);
+      L.advanceCup(this.S.cup, this.S.clubId);
+      this.pushEvent(`كأس (انسحاب): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      counted = true;
+      line = level
+        ? `خرجت والنتيجة متعادلة، والانسحاب بيتحسب للخصم. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}، والخصم كمل. الماتش خلص ومينفعش يتلعب تاني.`
+        : `خرجت من الماتش، والنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. الماتش خلص خلاص ومينفعش يتلعب تاني.`;
+    } else {
+      line = 'خرجت من الماتش الودي. الودي مش بيتحسب في أي بطولة.';
+    }
     this.S.match = null; L.save(this.S);
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
-    const name = 'الماتش';
     this.M = null;
     this.pending = null;
     this.sound.stopCrowd();
     this.narr.stop();
-    await this.narr.say('خرجت من الماتش، والنتيجة ما اتحسبتش.');
+    await this.narr.say(line);
+    if (counted) await this.narr.say('الماتش اتسجل في البطولة ومش هيتعاد.');
     this.renderHome();
   };
 
@@ -642,6 +669,7 @@ export function installMatchUI(Game){
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
+      'الماتش بيتقفل أول ما يبدأ: لو انسحبت في النص، النتيجة اللي وصلتلها هي اللي بتتحسب ومش هتقدر تلعبه تاني. ولو سبت الماتش من غير ما تكمله، النظام بيقفله في ميعاده بالنتيجة اللي وصلها.',
       'مجلس الإدارة بيديك عقد قبل ما تبقى مدير: مدة العقد وهدف النادي والميزانية، وانت تقبل أو ترفض. كل موسم المجلس بيقيّمك: لو الهدف اتحقق بيجيلك عرض تجديد بمكافأة، ولو ما اتحققش صبره بيقل، ولو خلص بيسيبوك تمشي وتجيلك عروض من أندية تانية.',
       'من الإعدادات تقدر تظبط الصوت على مزاجك: علو المؤثرات والجمهور لوحده، وعلو التعليق لوحده. المؤثرات بقت أعلى من الأول والتعليق أهدى، عشان الهدف والفرصة والجمهور يبانوا قبل الكلام.',
       'كل ماتش بيكسبك جايزة تشجيعية في ميزانية الفريق: 5 مليون على الفوز، 9 مليون لو الفرق 3 أهداف أو أكتر، 2.5 على التعادل، ومليون على الخسارة عشان كمّلت. وفي جوايز على أول فوز، الفوز الكبير، خمس انتصارات، عشرة انتصارات، والماتش اللي بتخلصه من غير ما ياخدوا منك هدف. كله جوه اللعبة، ومفيش أي حاجة بفلوس حقيقية.',
