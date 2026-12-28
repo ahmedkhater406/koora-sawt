@@ -44,6 +44,8 @@ export class Game {
     $('#btn-mode-tts').addEventListener('click', () => this._setMode('tts'));
     $('#btn-quick').addEventListener('click', () => this.startFriendly());
     $('#btn-resume').addEventListener('click', () => this.resumeMatch());
+    $('#btn-next-league').addEventListener('click', () => { this.kind = 'league'; this.playCompetitionMatch(false); });
+    $('#btn-next-cup').addEventListener('click', () => { this.kind = 'cup'; this.playCompetitionMatch(false); });
     $('#btn-league').addEventListener('click', () => this.openLeague('league'));
     $('#btn-cup').addEventListener('click', () => this.openLeague('cup'));
     $('#btn-change-club').addEventListener('click', () => this.renderClubs());
@@ -140,7 +142,9 @@ export class Game {
     await this.sound.unlock();
     this.show('home');
     this.renderHome();
-    this.narr.say(`اخترت ${CLUB_BY_ID[id].name}. ملعبك ${CLUB_BY_ID[id].stadium}. الدوري جاهز، اختار من القائمة.`);
+    const nx = $('#btn-next-league');
+    const extra = nx && !nx.hidden ? ` ماتشك الجاي ${nx.textContent.replace(/^العب /, '')}.` : '';
+    this.narr.say(`اخترت ${CLUB_BY_ID[id].name}. ملعبك ${CLUB_BY_ID[id].stadium}. الدوري جاهز، اختار من القائمة.${extra}`);
   }
 
   renderHome(){
@@ -157,8 +161,37 @@ export class Game {
         rb.textContent = `كمّل الماتش اللي وقفته (${(CLUB_BY_ID[hn]||{}).short || ''} ${st.score[0]} - ${st.score[1]} ${(CLUB_BY_ID[an]||{}).short || ''}، الدقيقة ${st.minute})`;
       }
     }
+    // اختصارات: ماتش الجولة وماتش الكأس من الرئيسية على طول
+    let extra = '';
+    const lgBtn = $('#btn-next-league');
+    if (lgBtn){
+      const lg = this.S.league;
+      const fx = lg && lg.round <= lg.totalRounds ? L.userFixture(lg, this.S.clubId) : null;
+      if (fx){
+        const opp = CLUB_BY_ID[fx.home === this.S.clubId ? fx.away : fx.home];
+        const derby = isDerby(fx.home, fx.away);
+        lgBtn.hidden = false;
+        lgBtn.textContent = `العب ماتش الجولة ${lg.round} ضد ${opp.short}${derby ? ' (ديربي)' : ''}`;
+        extra += ` عندك ماتش الجولة ${lg.round} ضد ${opp.name}${derby ? '، وديربي' : ''}.`;
+      } else {
+        lgBtn.hidden = true;
+      }
+    }
+    const cpBtn = $('#btn-next-cup');
+    if (cpBtn){
+      const cup = this.S.cup;
+      const tie = cup && !cup.done ? L.cupOpponent(cup, this.S.clubId) : null;
+      if (tie){
+        const opp = CLUB_BY_ID[tie.home === this.S.clubId ? tie.away : tie.home];
+        cpBtn.hidden = false;
+        cpBtn.textContent = `العب ماتش الكأس (${cup.stage}) ضد ${opp.short}`;
+        extra += ` وفي الكأس ماتش ${cup.stage} ضد ${opp.name}.`;
+      } else {
+        cpBtn.hidden = true;
+      }
+    }
     this.show('home', { speak: null });
-    this.announce(line);
+    this.announce(line + extra);
   }
 
   // ---------- الدوري والكأس ----------
