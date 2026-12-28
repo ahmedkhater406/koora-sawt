@@ -7,6 +7,13 @@
 <meta name="description" content="كورة صوت: لعبة كورة بالصوت للمكفوفين، بطولات وماتشات حقيقية وتشكيلات وأهداف بالصوت.">
 <title>كورة صوت — لعبة كورة بالصوت</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%233ddc84'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%2307160f'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="كورة صوت">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -57,6 +64,7 @@
       <button type="button" class="big" id="btn-daily">تحدي اليوم</button>
       <button type="button" class="big" id="btn-career">الكارير المحفوظ</button>
       <button type="button" class="big" id="btn-settings">الإعدادات</button>
+      <button type="button" class="big" id="btn-install">ثبّت اللعبة على شاشتك</button>
       <button type="button" class="big" id="btn-help">شرح اللعبة</button>
     </div>
   </section>
@@ -240,6 +248,15 @@
     <h2 id="h-settings" tabindex="-1">الإعدادات</h2>
     <div id="settings-body"></div>
     <button type="button" class="big secondary" id="btn-settings-back">رجوع للقائمة</button>
+  </section>
+
+  <!-- 6.5 تثبيت اللعبة -->
+  <section class="screen" id="screen-install" hidden aria-labelledby="h-install">
+    <h2 id="h-install" tabindex="-1">ثبّت اللعبة على شاشتك</h2>
+    <div id="install-body"></div>
+    <div class="choices">
+      <button type="button" class="big secondary" id="btn-install-back">رجوع للقائمة</button>
+    </div>
   </section>
 
   <!-- 7. الشرح -->
