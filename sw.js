@@ -1,5 +1,5 @@
 // سيرفس وركر كورة صوت: بيخلي اللعبة تفتح بسرعة وتشتغل من غير نت
-const CACHE = 'koora-sawt-v4';
+const CACHE = 'koora-sawt-v5';
 const ASSETS = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/audio.js', './js/speak.js', './js/data.js', './js/clubs-real.js',
@@ -33,6 +33,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  // وقت السيرفر ما بيتحفظش في الكاش أبدًا
+  if (url.pathname.indexOf('/api/') === 0) return;
   // النت الأول دايمًا (عشان النسخة الجديدة توصل فورًا)، والكاش بديل لما النت يقطع
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
