@@ -25,7 +25,7 @@ export function installMatchUI(Game){
       }
     }
     L.save(this.S);
-    this.M = new Match({ homeId, awayId, userSide, suspended });
+    this.M = new Match({ homeId, awayId, userSide, suspended, needsWinner: mode === 'cup' || mode === 'friendly' });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
     this.fixture = fixture;
@@ -403,9 +403,9 @@ export function installMatchUI(Game){
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
     const sh = m.score[0], sa = m.score[1];
     let shootoutWinner = null;
-    if (this.mode === 'cup' && this.fixture && sh === sa){
+    if ((this.mode === 'cup' || this.mode === 'friendly') && sh === sa){
       this.overlay = true; this.paused = true;
-      await this.narr.say('ماتش كأس والنتيجة متعادلة. مفيش وقت زيادة، يلا للركلات الترجيح.');
+      await this.narr.say('لسه متعادلين بعد الأشواط الإضافية. يلا للركلات الترجيح.');
       shootoutWinner = await this.runShootout();
       this.overlay = false; this.paused = false;
     }
@@ -620,7 +620,7 @@ export function installMatchUI(Game){
       'لو بتلعب من الكمبيوتر: الأرقام من 1 لـ4 بتختار القرار، حرف R بيعيد آخر تعليق، S بيقولك النتيجة والدقيقة، P بيوقف اللعب، وL بيفتح التشكيل.',
       'من القائمة الرئيسية فيه زرارين على طول: «العب ماتش الجولة» و«العب ماتش الكأس»، ومكتوب فيهم الخصم. مش محتاج تدخل البطولة كل مرة.',
       'عايز تلعب من غير ما تختار كل قرار؟ من البطولة دوس «حاكي ماتش الجولة بسرعة» وهيحسبها لك.',
-      'في الكأس، لو الماتش خلص بتعادل، بتروح لركلات الترجيح: إنت اللي بتسدد، وإنت كمان اللي بيختار ناحية الحارس لما الخصم يسدد. خمس ركلات لكل فريق، ولو اتعدلوا بتكمل ركلة بركلة.',
+      'في الكأس، لو الماتش خلص بتعادل بعد الـ90، بيلعبوا شوطين إضافيين 15 دقيقة لكل واحد. لو حد كسب فيهم، الماتش بيخلص. ولو لسه متعادلين، بتروح لركلات الترجيح: إنت اللي بتسدد، وإنت كمان اللي بيختار ناحية الحارس لما الخصم يسدد. خمس ركلات لكل فريق، ولو اتعدلوا بتكمل ركلة بركلة.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
     ];
     paras.forEach(t => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); });
