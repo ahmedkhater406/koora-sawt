@@ -84,6 +84,8 @@ export class Game {
     $('#btn-daily').addEventListener('click', () => this.renderDaily());
     $('#btn-daily-back').addEventListener('click', () => this.show('home'));
     $('#btn-settings').addEventListener('click', () => this.renderSettings());
+    $('#btn-install').addEventListener('click', () => this.renderInstall());
+    $('#btn-install-back').addEventListener('click', () => this.show('home'));
     $('#btn-help').addEventListener('click', () => this.renderHelp());
     $('#btn-club-back').addEventListener('click', () => this.show('home'));
     $('#btn-league-back').addEventListener('click', () => this.show('home'));
@@ -120,6 +122,16 @@ export class Game {
     $('#btn-pause').addEventListener('click', () => this.togglePause());
   }
 
+  maybeInstallHint(){
+    try {
+      if (this.isStandalone()) return;
+      if (this.S.installHintShown) return;
+      this.S.installHintShown = true;
+      L.save(this.S);
+      this.narr.say('عايز تلعب من غير ما تفتح سفاري كل مرة؟ من «ثبّت اللعبة على شاشتك» في القائمة، هتلاقي الخطوات بالصوت.');
+    } catch(e){}
+  }
+
   async _setMode(mode){
     this.S.mode = mode;
     this.S.seenWelcome = true;
@@ -131,6 +143,7 @@ export class Game {
     }
     if (!this.S.clubId) this.renderBoard();
     else this.show('home');
+    this.maybeInstallHint();
   }
 
   // أول كلام في اللعبة: بيتبعت لقارئ الشاشة ولصوت اللعبة مع بعض، عشان مهما كان الجهاز الصوت ما يسكتش
@@ -1020,6 +1033,45 @@ export class Game {
     body.appendChild(ul);
     this.show('league', { focus: false });
     this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
+  }
+
+  // ---------- تثبيت اللعبة على الشاشة ----------
+  isStandalone(){
+    try {
+      if (window.navigator.standalone) return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    } catch(e){}
+    return false;
+  }
+
+  installLines(){
+    const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+    const lines = [];
+    if (this.isStandalone()){
+      lines.push('اللعبة متثبتة على شاشتك وشغالة كتطبيق. هتفتح من الأيقونة على طول من غير سفاري.');
+    } else if (iOS){
+      lines.push('تثبيت اللعبة على الآيفون: افتح اللعبة في سفاري، وبعدين دوس على زرار المشاركة اللي تحت في النص (مربع وفيه سهم طالع منه).');
+      lines.push('انزل في القايمة لحد ما تلاقي «إضافة إلى الشاشة الرئيسية» أو «Add to Home Screen»، ودوس عليها، وبعدين «إضافة».');
+      lines.push('بعد كده هتلاقي أيقونة كورة صوت على شاشتك، ولو فتحتها هتشتغل كتطبيق لوحده من غير شريط سفاري، وبتفتح أسرع.');
+    } else {
+      lines.push('تثبيت اللعبة: من قايمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
+      lines.push('بعد التثبيت هتفتح كتطبيق لوحده، وبتشتغل من غير نت لأن اللعبة محفوظة على جهازك.');
+    }
+    lines.push('اللعبة بتشتغل من غير نت بعد أول مرة تفتحها، والكارير والبطولات محفوظين على جهازك.');
+    lines.push('الصوت: أول لمسة على الشاشة بتفتح الصوت في الآيفون، فدوس على أي زرار الأول وبعدها الصوت هيشتغل عادي.');
+    return lines;
+  }
+
+  renderInstall(msg){
+    const lines = this.installLines();
+    const body = $('#install-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', 'خطوات تثبيت كورة صوت على شاشتك.'));
+    const ul = el('ul', 'plain');
+    lines.forEach(t => ul.appendChild(el('li', null, t)));
+    body.appendChild(ul);
+    this.show('install', { focus: true });
+    lines.forEach(t => this.narr.say(t));
   }
 
   // ---------- صفحة البطولات ----------
