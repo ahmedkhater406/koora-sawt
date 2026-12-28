@@ -16,4 +16,19 @@ window.koora = { game, sound, narrator };   // للتجربة من الكونس�
 document.addEventListener('pointerdown', () => { narrator.warmup(); sound.unlock(); }, { once: true, passive: true });
 document.addEventListener('keydown', () => { narrator.warmup(); sound.unlock(); }, { once: true });
 
-game.boot();
+// أول حاجة: نضمن إن أول شاشة بتتكلم، وإن أي مشكلة تبان بالصوت مش بس في الكونسول
+function announceFallback(text){
+  try {
+    const live = document.getElementById('live');
+    if (live){ live.setAttribute('aria-live', 'polite'); live.textContent = text; }
+  } catch(e){}
+}
+
+try {
+  game.boot();
+  window.__kooraReady = true;
+} catch (err) {
+  window.__kooraError = String(err && err.message || err);
+  announceFallback('حصلت مشكلة في تشغيل كورة صوت. جرّب تحدّث الصفحة. لو المشكلة كملت، قول لي.');
+  try { console.error(err); } catch(e){}
+}
