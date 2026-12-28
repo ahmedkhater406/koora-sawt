@@ -20,6 +20,7 @@ export function defaultState(){
     budget: 60000000,
     squad: null,
     transfers: [],
+    career: { status: 'free', clubId: null, seasonsAtClub: 0, contractSeasons: 0, patience: 3, offer: null },
     badges: {},
     wins: 0,
     rewards: 0
