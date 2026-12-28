@@ -55,6 +55,51 @@ function roundRobin(ids){
   return out;
 }
 
+// كل بطولة ليها مدة: الموسم 7 أيام، ونسخة الكأس يومين
+export const SEASON_MS = 7 * 24 * 60 * 60 * 1000;
+export const CUP_MS = 2 * 24 * 60 * 60 * 1000;
+
+export function timeLeftText(ms){
+  if (!(ms > 0)) return 'خلص وقتها';
+  const mins = Math.floor(ms / 60000);
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (days >= 1) return `${days} يوم و${hours} ساعة`;
+  if (hours >= 1) return `${hours} ساعة و${m} دقيقة`;
+  return `${m} دقيقة`;
+}
+
+export function endsText(endsAt){
+  if (!endsAt) return '';
+  try {
+    return new Date(endsAt).toLocaleString('ar-EG', {
+      weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
+      timeZone: 'Africa/Cairo'
+    });
+  } catch(e){ return ''; }
+}
+
+export function leagueOver(league){
+  if (!league) return true;
+  return league.round > league.totalRounds || (league.endsAt && Date.now() > league.endsAt);
+}
+
+// خلص وقت الموسم: كمّل باقي الماتشات بالحساب
+export function finalizeLeague(league){
+  for (const f of league.fixtures){
+    if (f.hs === null){ const r = quickSim(f.home, f.away); f.hs = r.home; f.as = r.away; }
+  }
+  league.round = league.totalRounds + 1;
+  return league;
+}
+
+export function finalizeCup(cup){
+  let guard = 0;
+  while (!cup.done && guard++ < 10) advanceCup(cup, null);
+  return cup;
+}
+
 export function newLeague(){
   const ids = CLUBS.map(c => c.id);
   const first = roundRobin(ids);
@@ -63,18 +108,44 @@ export function newLeague(){
   [...first, ...second].forEach((rd, idx) => {
     rd.forEach(m => fixtures.push({ round: idx + 1, home: m.home, away: m.away, hs: null, as: null }));
   });
-  return { season: 1, round: 1, fixtures, totalRounds: first.length * 2 };
+  const now = Date.now();
+  return { season: 1, round: 1, fixtures, totalRounds: first.length * 2, startsAt: now, endsAt: now + SEASON_MS };
 }
 
-export function newCup(clubId){
-  const others = CLUBS.map(c => c.id).filter(id => id !== clubId);
-  for (let i = others.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
-  const eight = [clubId, ...others.slice(0, 7)];
-  const ties = [];
-  for (let i = 0; i < 8; i += 2){
-    ties.push({ stage: 'ربع النهائي', home: eight[i], away: eight[i + 1], hs: null, as: null, winner: null });
+// بطولات الكأس بتتبدّل: نسخة بتلات أدوار ونسخة بدورين، عشان ما يبقاش نفس الشكل كل مرة
+export const CUP_FORMATS = {
+  eight: { id: 'eight', name: 'كأس النيل', size: 8, firstStage: 'ربع النهائي' },
+  four:  { id: 'four',  name: 'كأس الأبطال', size: 4, firstStage: 'نصف النهائي' }
+};
+
+export function nextCupFormat(cup){
+  return cup && cup.format === 'eight' ? 'four' : 'eight';
+}
+
+function shuffleIn(arr){
+  for (let i = arr.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr;
+}
+
+export function newCup(clubId, formatId = 'eight'){
+  const fmt = CUP_FORMATS[formatId] || CUP_FORMATS.eight;
+  let others = CLUBS.map(c => c.id).filter(id => id !== clubId);
+  if (fmt.id === 'four'){
+    // كأس الأبطال: أقوى تلات أندية مع فريقك
+    others = others.slice().sort((a, b) => {
+      const A = CLUB_BY_ID[a], B = CLUB_BY_ID[b];
+      return (B.att + B.mid + B.def) - (A.att + A.mid + A.def);
+    }).slice(0, fmt.size - 1);
+  } else {
+    others = shuffleIn(others.slice()).slice(0, fmt.size - 1);
   }
-  return { stage: 'ربع النهائي', ties, done: false };
+  const field = shuffleIn([clubId, ...others]);
+  const ties = [];
+  for (let i = 0; i < field.length; i += 2){
+    ties.push({ stage: fmt.firstStage, home: field[i], away: field[i + 1], hs: null, as: null, winner: null });
+  }
+  const now = Date.now();
+  return { format: fmt.id, name: fmt.name, stage: fmt.firstStage, ties, done: false, startsAt: now, endsAt: now + CUP_MS };
 }
 
 export function roundFixtures(league, round){
