@@ -132,7 +132,19 @@ export class Game {
 
   // ---------- البطولات اللي بتشتغل لوحدها ----------
   catchUpTournaments(){
-    if (this.S.match) return [];
+    if (this.S.match){
+      // لو الماتش اللي متساب عدّى ميعاده، بيتقفل بالنتيجة اللي وصلها ومش بيتلعب تاني
+      const saved = this.S.match;
+      let due = null;
+      if (saved.mode === 'league' && this.S.league && saved.fixture && saved.fixture.round){
+        due = L.roundDueAt(this.S.league, saved.fixture.round);
+      } else if (saved.mode === 'cup' && this.S.cup){
+        due = L.cupStageDue(this.S.cup);
+      }
+      if (!(due && Date.now() > due)) return [];
+      this.S.match = null;
+      L.save(this.S);
+    }
     const news = [];
     const lg = this.S.league;
     if (lg && lg.round <= lg.totalRounds){
