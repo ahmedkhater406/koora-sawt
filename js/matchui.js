@@ -6,6 +6,7 @@ import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
+import { refFor, REF_STYLE_TEXT } from './refs.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -61,6 +62,23 @@ export function installMatchUI(Game){
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
+    // الملعب: لو الماتش بره أرضك (أو بره مصر) بنقولها صريح
+    const iAmAway = userSide === 1;
+    const myTeam = CLUB_BY_ID[this.S.clubId] || hc;
+    const abroad = iAmAway && hc.city && myTeam && hc.city !== myTeam.city;
+    await this.narr.say(C.venue(hc.stadium, hc.city, iAmAway, abroad));
+    // الحكم: نفس الحكم طول البطولة، وبيتغيّر مع بطولة جديدة
+    const compKey = this.mode === 'league' && this.S.league ? `${this.S.league.name}:${this.S.league.startsAt}`
+      : this.mode === 'cup' && this.S.cup ? `${this.S.cup.name}:${this.S.cup.startsAt}`
+      : this.mode === 'intl' && this.S.intl ? `${this.S.intl.name}:${this.S.intl.startsAt}`
+      : 'ودي';
+    const compName = this.mode === 'league' && this.S.league ? this.S.league.name
+      : this.mode === 'cup' && this.S.cup ? this.S.cup.name
+      : this.mode === 'intl' && this.S.intl ? this.S.intl.name
+      : 'الماتش الودي';
+    const ref = refFor(compKey);
+    this.referee = ref;
+    await this.narr.say(C.referee(ref.name, REF_STYLE_TEXT[ref.style] || 'متوازن', ref.note, compName));
     await this.narr.say(C.buildUp(hc.stadium));
     this.sound.crowdSwell(0.3, 2.5);
     if (isIntl && this.S.nationSquad){
