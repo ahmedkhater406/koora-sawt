@@ -490,6 +490,33 @@ export function installMatchUI(Game){
       }
     }
 
+    // ---------- الجوايز التشجيعية ----------
+    const wonMatch = shootoutWinner !== null ? shootoutWinner === meIdx : (meIdx === 0 ? sh > sa : sa > sh);
+    const drewMatch = shootoutWinner === null && sh === sa;
+    const conceded = meIdx === 0 ? sa : sh;
+    if (wonMatch){ try { this.sound.winStinger(); } catch(e){} }
+    else if (drewMatch){ try { this.sound.drawStinger(); } catch(e){} }
+    else { try { this.sound.lossStinger(); } catch(e){} }
+    const reward = wonMatch ? (Math.abs(sh - sa) >= 3 ? 9000000 : 5000000) : (drewMatch ? 2500000 : 1000000);
+    this.S.budget = (this.S.budget || 0) + reward;
+    this.S.rewards = (this.S.rewards || 0) + reward;
+    if (!this.S.badges) this.S.badges = {};
+    if (wonMatch) this.S.wins = (this.S.wins || 0) + 1;
+    const newBadges = [];
+    if (wonMatch && this.S.wins === 1 && !this.S.badges.firstWin){ this.S.badges.firstWin = true; newBadges.push('أول فوز'); }
+    if (wonMatch && Math.abs(sh - sa) >= 3 && !this.S.badges.bigWin){ this.S.badges.bigWin = true; newBadges.push('فوز كبير'); }
+    if (wonMatch && this.S.wins >= 5 && !this.S.badges.fiveWins){ this.S.badges.fiveWins = true; newBadges.push('خمس انتصارات'); }
+    if (wonMatch && conceded === 0 && !this.S.badges.cleanSheet){ this.S.badges.cleanSheet = true; newBadges.push('شبكة نظيفة'); }
+    if (wonMatch && this.S.wins >= 10 && !this.S.badges.tenWins){ this.S.badges.tenWins = true; newBadges.push('عشرة انتصارات'); }
+    L.save(this.S);
+    if (newBadges.length){ try { this.sound.rewardJingle(); } catch(e){} }
+    await this.narr.say(wonMatch
+      ? `مكسب! جايزة ${this.moneyText(reward)} في ميزانية الفريق.`
+      : drewMatch
+        ? `تعادل، وخدت ${this.moneyText(reward)} تشجيعي.`
+        : `خسارة، وخدت ${this.moneyText(reward)} تشجيعي عشان كمّلت.`);
+    for (const b of newBadges) await this.narr.say(`جايزة جديدة: ${b}!`);
+
     const box = $('#match-actions');
     box.innerHTML = '';
     const mk = (label, fn, cls) => {
@@ -610,6 +637,7 @@ export function installMatchUI(Game){
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
+      'كل ماتش بيكسبك جايزة تشجيعية في ميزانية الفريق: 5 مليون على الفوز، 9 مليون لو الفرق 3 أهداف أو أكتر، 2.5 على التعادل، ومليون على الخسارة عشان كمّلت. وفي جوايز على أول فوز، الفوز الكبير، خمس انتصارات، عشرة انتصارات، والماتش اللي بتخلصه من غير ما ياخدوا منك هدف. كله جوه اللعبة، ومفيش أي حاجة بفلوس حقيقية.',
       'الكروت بتتحسب في الموسم: لاعب ياخد كارت أحمر أو أصفر تاني في الموسم بيغيب عن الماتش اللي بعده، وبديله بينزل مكانه. هتلاقي الموقوفين في شاشة البطولة، والتعليق بيقولك مين مش هيلعب.',
       'الأندية بقت أندية حقيقية: الأهلي والزمالك وبيراميدز والمصري والإسماعيلي وإنبي وسموحة وسيراميكا ومودرن سبورت والجونة والبنك الأهلي والمقاولون. أسماء اللاعيبة لسه أسماء اللعبة، وقايمة الانتقالات جاية في التحديث اللي بعده.',
       'الدوري نفسه بيتغيّر كل موسم: مرة دوري المكفوفين الممتاز بأقوى 8 أندية، ومرة الدوري الودي بكل الـ12، ومرة دوري الصاعدين، ومرة دوري النخبة بـ6 أندية. اسم الدوري وشكله بيتعلنوا في أول الموسم.',
