@@ -48,7 +48,7 @@ async function advance(env, compId){
     for (const f of list){
       const r = detSim(comp.seed, round, f.idx, f.home, f.away);
       // مش بنكتب فوق نتيجة اتسجلت قبل كده (مفيش احتساب مرتين)
-      await db.prepare('INSERT OR IGNORE INTO fixtures (comp_id, round, idx, home, away, hs, as, by_player) VALUES (?,?,?,?,?,?,?,0)')
+      await db.prepare('INSERT OR IGNORE INTO fixtures (comp_id, round, idx, home, away, hs, "as", by_player) VALUES (?,?,?,?,?,?,?,0)')
         .bind(compId, round, f.idx, f.home, f.away, r.home, r.away).run();
     }
     round++;
@@ -91,8 +91,8 @@ export default {
       if (path === '/api/result' && req.method === 'POST'){
         const b = await req.json();
         if (!b || !b.compId) return json({ error: 'no compId' }, 400);
-        await env.DB.prepare(`INSERT INTO fixtures (comp_id, round, idx, home, away, hs, as, by_player) VALUES (?,?,?,?,?,?,?,1)
-          ON CONFLICT(comp_id, round, idx) DO UPDATE SET hs = excluded.hs, as = excluded.as, by_player = 1`)
+        await env.DB.prepare(`INSERT INTO fixtures (comp_id, round, idx, home, away, hs, "as", by_player) VALUES (?,?,?,?,?,?,?,1)
+          ON CONFLICT(comp_id, round, idx) DO UPDATE SET hs = excluded.hs, "as" = excluded."as", by_player = 1`)
           .bind(b.compId, b.round, b.idx, b.home, b.away, b.hs, b.as).run();
         return json({ ok: true });
       }
@@ -100,7 +100,7 @@ export default {
         const id = url.searchParams.get('id');
         const comp = await env.DB.prepare('SELECT * FROM comps WHERE id = ?').bind(id).first();
         if (!comp) return json({ error: 'not found' }, 404);
-        const rows = await env.DB.prepare('SELECT round, idx, hs, as, by_player FROM fixtures WHERE comp_id = ? AND hs IS NOT NULL').bind(id).all();
+        const rows = await env.DB.prepare('SELECT round, idx, hs, "as", by_player FROM fixtures WHERE comp_id = ? AND hs IS NOT NULL').bind(id).all();
         return json({ comp, results: rows.results || [], now: Date.now() });
       }
       if (path === '/api/career' && req.method === 'POST'){
