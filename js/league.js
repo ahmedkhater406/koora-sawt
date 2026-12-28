@@ -14,7 +14,8 @@ export function defaultState(){
     volume: 0.9,
     league: null,
     cup: null,
-    history: []
+    history: [],
+    discipline: {}
   };
 }
 
