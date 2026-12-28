@@ -5,6 +5,7 @@ import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
+import * as INTL from './intl.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -26,9 +27,11 @@ export function installMatchUI(Game){
         else if (rec.ban <= 0) rec.ban = 0;
       }
     }
-    const injured = CAREER.injuredNames(this.S);
+    const isIntl = mode === 'intl';
+    const injured = isIntl ? [] : CAREER.injuredNames(this.S);
+    const intlKnockout = isIntl && this.S.intl && this.S.intl.format === 'knockout';
     L.save(this.S);
-    this.M = new Match({ homeId, awayId, userSide, suspended: [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly', squad: this.matchSquad() });
+    this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
     this.fixture = fixture;
@@ -60,7 +63,11 @@ export function installMatchUI(Game){
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
     await this.narr.say(C.buildUp(hc.stadium));
     this.sound.crowdSwell(0.3, 2.5);
-    if (this.S.league){
+    if (isIntl && this.S.nationSquad){
+      const intro = INTL.squadIntroLines(this.S.nationSquad);
+      for (const l of intro) await this.narr.say(l);
+    }
+    if (this.S.league && this.mode !== 'intl'){
       const table = L.tableFor(this.S.league);
       const played = table.some(r => r.p > 0);
       const myPos = table.findIndex(r => r.id === this.S.clubId) + 1;
@@ -145,6 +152,11 @@ export function installMatchUI(Game){
     this.fixture = null;
     if (saved.fixture && this.mode === 'league' && this.S.league){
       this.fixture = this.S.league.fixtures.find(f => f.round === saved.fixture.round && f.home === saved.fixture.home && f.away === saved.fixture.away) || null;
+    } else if (saved.fixture && this.mode === 'intl' && this.S.intl){
+      const intl = this.S.intl;
+      this.fixture = intl.format === 'knockout'
+        ? (intl.ties.find(t => t.stage === saved.fixture.stage && t.home === saved.fixture.home && t.away === saved.fixture.away) || null)
+        : (intl.fixtures.find(f => f.round === saved.fixture.round && f.home === saved.fixture.home && f.away === saved.fixture.away) || null);
     } else if (saved.fixture && this.mode === 'cup' && this.S.cup){
       this.fixture = this.S.cup.ties.find(t => t.stage === saved.fixture.stage && t.home === saved.fixture.home && t.away === saved.fixture.away) || null;
     }
@@ -422,6 +434,18 @@ export function installMatchUI(Game){
       this.pushEvent(`الجولة ${round} (انسحاب): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
       counted = true;
       line = `خرجت من الماتش، والنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. الماتش خلص خلاص ومينفعش يتلعب تاني.`;
+    } else if (this.mode === 'intl' && this.fixture){
+      const intl = this.S.intl;
+      this.fixture.hs = sh; this.fixture.as = sa;
+      if (intl && intl.format === 'knockout'){
+        const level = sh === sa;
+        this.fixture.winner = level ? (me === 0 ? this.fixture.away : this.fixture.home) : (sh > sa ? this.fixture.home : this.fixture.away);
+      }
+      if (intl && intl.format === 'league') intl.round++;
+      if (intl && intl.format === 'single') intl.done = true;
+      this.pushEvent(`${intl ? intl.name : 'منتخب'} (انسحاب): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      counted = true;
+      line = `خرجت من ماتش المنتخب، والنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. الماتش خلص ومينفعش يتلعب تاني.`;
     } else if (this.mode === 'cup' && this.fixture){
       // الانسحاب في الكأس: لو متعادل، الخصم هو اللي بيكمل
       this.fixture.hs = sh; this.fixture.as = sa;
@@ -468,6 +492,23 @@ export function installMatchUI(Game){
       this.fixture.hs = sh; this.fixture.as = sa;
       L.finishRound(this.S.league, this.S.clubId);
       this.pushEvent(`الجولة ${round}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      L.save(this.S);
+    } else if (this.mode === 'intl' && this.fixture){
+      const intl = this.S.intl;
+      this.fixture.hs = sh; this.fixture.as = sa;
+      if (intl && intl.format === 'knockout'){
+        const winSide = shootoutWinner !== null ? shootoutWinner : (sh > sa ? 0 : 1);
+        this.fixture.winner = winSide === 0 ? this.fixture.home : this.fixture.away;
+        this.fixture.pens = shootoutWinner !== null;
+      }
+      if (intl && intl.format === 'league') intl.round++;
+      if (intl && intl.format === 'single') intl.done = true;
+      if (intl && intl.format === 'league' && intl.round > intl.totalRounds){
+        intl.done = true;
+        intl.finalPos = INTL.intlTable(intl).findIndex(r => r.id === INTL.EGYPT) + 1;
+        intl.qualified = intl.finalPos <= 2;
+      }
+      this.pushEvent(`${intl ? intl.name : 'منتخب'}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
       L.save(this.S);
     } else if (this.mode === 'cup' && this.fixture){
       this.fixture.hs = sh; this.fixture.as = sa;
@@ -600,6 +641,10 @@ export function installMatchUI(Game){
       L.save(this.S);
       try { this.sound.rewardJingle(); } catch(e){}
       await this.narr.say(`خلصت تحدي النهاردة: ${daily.text}! وخدت ${EXTRAS.moneyText(daily.reward)}.`);
+    }
+    if (this.mode === 'intl'){
+      const intlLines = this.catchUpIntl();
+      for (const l of intlLines) await this.narr.say(l);
     }
     // المؤتمر الصحفي بعد الماتشات الرسمية، وأسئلته من اللي حصل في الماتش
     if (this.mode !== 'friendly'){
@@ -824,6 +869,8 @@ export function installMatchUI(Game){
       'التدريب: من «التدريب» في القائمة تختار تدريب هجوم أو وسط أو دفاع، وكل تدريب بيرفع تقييم تلات لاعيبة من المركز بنقطة. التدريب متاح مرة كل جولة، وبكده فريقك بيتحسن على مدار الموسم.',
       'أندية تانية بتطلب لاعيبتك: بعد الجولات بتوصلك عروض من أندية على لاعيبة عندك، والتعليق بيقولك العرض أول ما يوصل. من «عروض الأندية على لاعيبتك» تقبل البيع وتاخد الفلوس في الميزانية، أو ترفض. لو رفضت، اللاعب ممكن يزعل ومستواه ينزل شوية في الماتشين الجايين، والعرض بيقف لو ما رديتش في جولتين.',
       'الكارير بيتحفظ على جهازك لوحده بعد كل ماتش وكل جولة. تقدر تقفل الصفحة أو تسيب الموبايل وترجع بعد يوم، وهتلاقي فريقك وموسمك وفلوسك زي ما هما. ومن «الكارير المحفوظ» تعرف آخر حفظ إمتى.',
+      'فيه أندية أجنبية كمان: ريال مدريد وبرشلونة ومانشستر سيتي وليفربول وبايرن وباريس سان جيرمان وإنتر وأياكس. بتنزل معاك في «كأس أبطال العالم» (8 أندية: فريقك وأقوى 4 أندية أوروبية و3 أندية مصرية)، وتقدر تشتري لاعيبة منهم في السوق، وتلعب ماتش ودي ضدهم. أسماء الأندية والأساطير في ملف واحد يقدر يتغيّر.',
+      'الأصوات بقت متغيّرة على حسب الموقف: تسديدة قريبة صوتها أعلى وأحدّ من تسديدة من بعيد، الهدف صوته مختلف لو رأسية أو فاول أو بينالتي أو هجمة مرتدة، والعارضة ليها صوت معدني مختلف عن القائم، والكورة اللي بتعدي قريبة ليها شهقة جمهور، والحارس لما يلمسها بصباعه صوت الجوانتي. مفيش صوت واحد لكل حاجة.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
     ];
     paras.forEach(t => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); });
