@@ -41,6 +41,8 @@
       <button type="button" class="big primary" id="btn-next-league" hidden>العب ماتش الجولة</button>
       <button type="button" class="big primary" id="btn-next-cup" hidden>العب ماتش الكأس</button>
       <button type="button" class="big" id="btn-quick">ماتش ودّي سريع</button>
+      <button type="button" class="big" id="btn-all-comps">البطولات (كل البطولات)</button>
+      <button type="button" class="big" id="btn-cups">بطولات الكأس</button>
       <button type="button" class="big" id="btn-league">الدوري</button>
       <button type="button" class="big" id="btn-cup">كأس النيل</button>
       <button type="button" class="big" id="btn-change-club">غيّر فريقك</button>
@@ -65,6 +67,24 @@
     <p>كل فريق له قوة هجوم ووسط ودفاع، وملعبه، ولاعبين بأسمائهم. اختار اللي تحبه، وتقدر تغيّره بعدين.</p>
     <div class="choices" id="club-list"></div>
     <button type="button" class="big secondary" id="btn-club-back">رجوع</button>
+  </section>
+
+  <!-- 3.5 كل البطولات -->
+  <section class="screen" id="screen-comps" hidden aria-labelledby="h-comps">
+    <h2 id="h-comps" tabindex="-1">البطولات</h2>
+    <div id="comps-body"></div>
+    <div class="choices">
+      <button type="button" class="big secondary" id="btn-comps-back">رجوع للقائمة</button>
+    </div>
+  </section>
+
+  <!-- 3.6 بطولات الكأس -->
+  <section class="screen" id="screen-cups" hidden aria-labelledby="h-cups">
+    <h2 id="h-cups" tabindex="-1">بطولات الكأس</h2>
+    <div id="cups-body"></div>
+    <div class="choices">
+      <button type="button" class="big secondary" id="btn-cups-back">رجوع للقائمة</button>
+    </div>
   </section>
 
   <!-- 4. الدوري / البطولة -->
