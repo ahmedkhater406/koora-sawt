@@ -21,7 +21,9 @@ function sideOf(clubId, isHome, suspended = []){
 }
 
 export class Match {
-  constructor({ homeId, awayId, userSide = 0, suspended = [] }){
+  constructor({ homeId, awayId, userSide = 0, suspended = [], needsWinner = false }){
+    this.needsWinner = !!needsWinner;
+    this.levelAfterET = false;
     this.sides = [sideOf(homeId, true, userSide === 0 ? suspended : []), sideOf(awayId, false, userSide === 1 ? suspended : [])];
     this.styles = [styleOf(homeId), styleOf(awayId)];
     this.stars = [starOf(homeId), starOf(awayId)];
@@ -178,6 +180,15 @@ export class Match {
     }
     if (this.phase === 'second'){
       if (this.minute >= this.endSecond){
+        // ماتش محتاج فايز ومتعادل؟ أشواط إضافية قبل الترجيح
+        if (this.needsWinner && this.score[0] === this.score[1]){
+          this.phase = 'et1';
+          this.minute = 90;
+          return { beats: [
+            { line: C.etStart(this.score[0], this.score[1]), sound: 'whistle' },
+            { line: `الأشواط الإضافية: 15 دقيقة + 15 دقيقة، وبعدها ركلات ترجيح لو فضلنا متعادلين.` }
+          ], pending: null };
+        }
         this.done = true;
         return { beats: [
           { line: C.fullTime(this.homeName, this.awayName, this.score[0], this.score[1]), sound: 'fullTime' },
@@ -187,6 +198,27 @@ export class Match {
       if (this.minute >= 90 && !this._saidAdded2){
         this._saidAdded2 = true;
         return { beats: [{ line: C.added(this.added2) }], pending: null };
+      }
+    }
+    if (this.phase === 'et1'){
+      if (this.minute >= 105){
+        this.phase = 'etbreak';
+        return { beats: [{ line: C.etBreak(this.score[0], this.score[1]), sound: 'whistle' }], pending: null };
+      }
+    }
+    if (this.phase === 'etbreak'){
+      this.phase = 'et2';
+      this.minute = 105;
+      return { beats: [{ line: C.etSecond(), sound: 'whistle' }], pending: null };
+    }
+    if (this.phase === 'et2'){
+      if (this.minute >= 120){
+        this.done = true;
+        if (this.score[0] === this.score[1]) this.levelAfterET = true;
+        return { beats: [
+          { line: this.score[0] === this.score[1] ? C.etEnd(this.score[0], this.score[1]) : C.fullTime(this.homeName, this.awayName, this.score[0], this.score[1]), sound: 'fullTime' },
+          { line: `الركنيات: ${this.stats.corners[0]} مقابل ${this.stats.corners[1]}. الأخطاء: ${this.stats.fouls[0]} مقابل ${this.stats.fouls[1]}.` }
+        ], pending: null, done: true };
       }
     }
 
@@ -759,7 +791,7 @@ export class Match {
 
   toJSON(){
     return {
-      v: 1, difficulty: this.difficulty,
+      v: 1, difficulty: this.difficulty, needsWinner: this.needsWinner, levelAfterET: this.levelAfterET,
       minute: this.minute, score: this.score, phase: this.phase,
       possession: this.possession, zone: this.zone, done: this.done,
       stats: this.stats, styles: this.styles,
@@ -785,6 +817,7 @@ export class Match {
     const home = data.sides[0], away = data.sides[1];
     const m = new Match({ homeId: home.clubId, awayId: away.clubId, userSide: data.userSide });
     m.difficulty = data.difficulty || 'normal';
+    m.needsWinner = !!data.needsWinner; m.levelAfterET = !!data.levelAfterET;
     m.minute = data.minute; m.score = data.score.slice(); m.phase = data.phase;
     m.possession = data.possession; m.zone = data.zone; m.done = data.done;
     m.stats = data.stats; m.styles = data.styles;
