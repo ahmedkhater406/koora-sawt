@@ -5,6 +5,7 @@ export class Narrator {
     this.live = liveEl;
     this.mode = 'tts';          // 'tts' | 'sr'
     this.rate = 1.0;
+    this.volume = 0.8;
     this.queue = [];
     this.busy = false;
     this.lastLines = [];
@@ -48,6 +49,7 @@ export class Narrator {
   }
 
   setRate(r){ this.rate = Math.max(0.6, Math.min(1.5, r)); }
+  setVolume(v){ this.volume = Math.max(0.1, Math.min(1, v)); }
 
   stop(){
     this.queue = [];
@@ -101,6 +103,7 @@ export class Narrator {
       if (this.voice) u.voice = this.voice;
       u.rate = (job && job.rate) || this.rate;
       u.pitch = (job && job.pitch) || 1;
+      u.volume = this.volume;
       u.onend = finish;
       u.onerror = finish;
       // شبكة أمان لو onend ما اتنفذش (بيحصل في iOS أحيانًا)
