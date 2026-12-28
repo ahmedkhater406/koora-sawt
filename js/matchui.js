@@ -29,6 +29,7 @@ export function installMatchUI(Game){
       }
     }
     const isIntl = mode === 'intl';
+    if (isIntl && (!this.S.nationSquad || !this.S.nationSquad.length)) this.ensureNationSquad();
     const injured = isIntl ? [] : CAREER.injuredNames(this.S);
     const intlKnockout = isIntl && this.S.intl && this.S.intl.format === 'knockout';
     L.save(this.S);
