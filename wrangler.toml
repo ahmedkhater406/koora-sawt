@@ -1,0 +1,11 @@
+name = "koora-api"
+main = "worker/index.js"
+compatibility_date = "2024-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "koora-db"
+database_id = "PLACEHOLDER"
+
+[triggers]
+crons = ["*/10 * * * *"]
