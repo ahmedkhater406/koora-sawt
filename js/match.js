@@ -313,7 +313,7 @@ export class Match {
       this.zone = 1;
       if (rnd() < 0.3){
         const shooter = this.player(opp, 'ATT');
-        beats.push({ line: `${this.nm(shooter)} جرّب تسديدة من بعيد!`, sound: 'kick' });
+        beats.push({ line: `${this.nm(shooter)} جرّب تسديدة من بعيد!`, sound: 'kick', soundArg: 0.8 });
         this._shot(opp, shooter, 0.55, beats);
       }
     } else {
@@ -352,7 +352,7 @@ export class Match {
     const creator = this.player(me, 'MID');
 
     if (action === 'shoot'){
-      beats.push({ line: `${this.nm(shooter)} بيشوط!`, sound: 'kick' });
+      beats.push({ line: `${this.nm(shooter)} بيشوط!`, sound: 'kick', soundArg: 1.3 });
       return this._shot(me, shooter, this.zone >= 2 ? 1.0 : 0.6, beats);
     }
     if (action === 'cross'){
@@ -360,7 +360,7 @@ export class Match {
       if (rnd() < p){
         beats.push({ line: `عرضية حلوة من ${this.nm(creator)} في المنطقة!`, sound: 'pass' });
         const header = this.player(me, 'ATT');
-        beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
+        beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick', soundArg: 0.95 });
         return this._shot(me, header, 0.75, beats, 'header');
       }
       beats.push({ line: 'العرضية طلعت ضعيفة، والدفاع شالها.', sound: 'tackle' });
@@ -432,6 +432,7 @@ export class Match {
   }
 
   _shot(side, shooter, quality, beats, kind){
+    this._goalFlavor = kind || '';
     const opp = 1 - side;
     const att = this.strength(side, 'att'), def = this.strength(opp, 'def');
     let p = clamp(0.19 + (att - def) / 85, 0.07, 0.55) * quality;
@@ -476,7 +477,7 @@ export class Match {
             : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]));
       if (isStar) line += ' نجم الفريق بيسجل.';
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
-      beats.push({ line, sound: 'goal', tone: 'goal', pause: 350, ring: 1400 });
+      beats.push({ line, sound: 'goal', soundArg: this._goalFlavor || '', tone: 'goal', pause: 350, ring: 1400 });
       beats.push({ line: C.replay(kindUse || 'open', this.nm(shooter)), pause: 500 });
       this._flip(opp, 0);
       return { beats, pending: null };
@@ -487,7 +488,11 @@ export class Match {
       this._flip(opp, 0);
       return { beats, pending: null };
     }
-    if (r < p + 0.34){ beats.push({ line: C.post(this.nm(shooter)), sound: 'post' }); return { beats, pending: null }; }
+    if (r < p + 0.34){
+      const bar = rnd() < 0.45;
+      beats.push({ line: C.post(this.nm(shooter)), sound: bar ? 'crossbar' : 'post' });
+      return { beats, pending: null };
+    }
     if (r < p + 0.44){ beats.push({ line: C.blocked(this.nm(this.player(opp,'DEF'))), sound: 'tackle' }); this._flip(opp, 0); return { beats, pending: null }; }
     if (r < p + 0.52){
       this.stats.corners[side]++;
@@ -500,7 +505,7 @@ export class Match {
       this.pending = { type: 'defcorner', choices: C.defCornerChoices() };
       return { beats, pending: this.pending };
     }
-    beats.push({ line: C.wide(this.nm(shooter)), sound: 'ooh' });
+    beats.push({ line: C.wide(this.nm(shooter)), sound: 'gasp' });
     this._flip(opp, 0);
     return { beats, pending: null };
   }
@@ -560,7 +565,7 @@ export class Match {
         this.score[opp]++;
         this.sides[opp].goals.push({ minute: this.minute, scorer: attacker.name });
         this._log(`${this.minute}′ هدف عليك من بينالتي: ${attacker.name}`);
-        beats.push({ line: `${this.nm(attacker)} سددها ودخلت. هدف للخصم من البينالتي.`, sound: 'goal', tone: 'goal' });
+        beats.push({ line: `${this.nm(attacker)} سددها ودخلت. هدف للخصم من البينالتي.`, sound: 'goal', soundArg: 'pen', tone: 'goal' });
       } else {
         beats.push({ line: `الحارس ${this.nm(keeper)} صد البينالتي!`, sound: 'save' });
       }
@@ -578,7 +583,7 @@ export class Match {
       beats.push({ line: `${this.nm(attacker)} دخل المنطقة!`, sound: 'roll' });
       return { beats, pending: null };
     }
-    beats.push({ line: `${this.nm(attacker)} بيشوط!`, sound: 'kick' });
+    beats.push({ line: `${this.nm(attacker)} بيشوط!`, sound: 'kick', soundArg: 1.25 });
     return this._shot(opp, attacker, 1.0, beats);
   }
 
@@ -780,7 +785,7 @@ export class Match {
       }
       beats.push({ line: C.defKeeperBad(this.nm(keeper)), sound: 'ooh' });
       beats.push({ line: `${this.nm(header)} بيضربها برأسه في مرمى فاضي!`, sound: 'kick' });
-      return this._shot(opp, header, 1.5, beats);
+      return this._shot(opp, header, 1.5, beats, 'header');
     }
     if (action === 'dc-zone'){
       const bonus = crowded ? -0.05 : 0.05;
@@ -790,7 +795,7 @@ export class Match {
         return { beats, pending: null };
       }
       beats.push({ line: C.defZoneBad(), sound: 'ooh' });
-      return this._shot(opp, header, 1.15, beats);
+      return this._shot(opp, header, 1.15, beats, 'header');
     }
     const bonus = crowded ? 0.05 : -0.05;
     if (rnd() < clamp(0.56 + (def - att) / 170 + bonus, 0.25, 0.82)){
@@ -816,7 +821,7 @@ export class Match {
       return { beats, pending: null };
     }
     beats.push({ line: C.defManBad(this.nm(header)), sound: 'ooh' });
-    return this._shot(opp, header, 1.0, beats);
+    return this._shot(opp, header, 1.0, beats, 'header');
   }
 
   _penalty(action){
