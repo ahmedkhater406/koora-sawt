@@ -100,8 +100,34 @@ export function finalizeCup(cup){
   return cup;
 }
 
-export function newLeague(){
-  const ids = CLUBS.map(c => c.id);
+// الدوري نفسه بيتغيّر: كل موسم دوري باسم وشكل مختلف
+export const LEAGUE_EDITIONS = [
+  { id: 'premier', name: 'دوري المكفوفين الممتاز', note: 'أقوى 8 أندية، وكل ماتش صعب', size: 8, days: 6, pick: 'top' },
+  { id: 'friendly', name: 'الدوري الودي الممتاز', note: 'كل الأندية الـ12، موسم طويل', size: 12, days: 8, pick: 'all' },
+  { id: 'rising', name: 'دوري الصاعدين', note: '8 أندية من النص لتحت، فرصة للصعود', size: 8, days: 6, pick: 'bottom' },
+  { id: 'elite', name: 'دوري النخبة', note: '6 أندية بس، وكل نقطة بتحسب', size: 6, days: 5, pick: 'top' }
+];
+
+export function nextLeagueEdition(prev){
+  const eds = LEAGUE_EDITIONS;
+  const i = prev && prev.editionId ? eds.findIndex(e => e.id === prev.editionId) : -1;
+  return eds[(i + 1) % eds.length].id;
+}
+
+function editionField(ed, clubId){
+  const byPower = CLUBS.slice().sort((a, b) => (b.att + b.mid + b.def) - (a.att + a.mid + a.def)).map(c => c.id);
+  let ids;
+  if (ed.pick === 'all') ids = byPower.slice();
+  else if (ed.pick === 'bottom') ids = byPower.slice(-ed.size);
+  else ids = byPower.slice(0, ed.size);
+  if (clubId && !ids.includes(clubId)) ids = [clubId, ...ids.slice(0, Math.max(0, ids.length - 1))];
+  return ids;
+}
+
+export function newLeague(clubId, editionId){
+  const eds = LEAGUE_EDITIONS;
+  const ed = eds.find(e => e.id === editionId) || eds[0];
+  const ids = editionField(ed, clubId);
   const first = roundRobin(ids);
   const second = first.map(rd => rd.map(m => ({ home: m.away, away: m.home })));
   const fixtures = [];
@@ -109,7 +135,11 @@ export function newLeague(){
     rd.forEach(m => fixtures.push({ round: idx + 1, home: m.home, away: m.away, hs: null, as: null }));
   });
   const now = Date.now();
-  return { season: 1, round: 1, fixtures, totalRounds: first.length * 2, startsAt: now, endsAt: now + SEASON_MS };
+  return {
+    season: 1, round: 1, fixtures, totalRounds: first.length * 2,
+    clubs: ids, editionId: ed.id, name: ed.name, note: ed.note,
+    startsAt: now, endsAt: now + (ed.days || 7) * 24 * 60 * 60 * 1000
+  };
 }
 
 // بطولات الكأس بتتبدّل: نسخة بتلات أدوار ونسخة بدورين، عشان ما يبقاش نفس الشكل كل مرة
@@ -177,7 +207,11 @@ export function finishRound(league, clubId){
 
 export function tableFor(league){
   const rows = {};
-  for (const c of CLUBS) rows[c.id] = { id: c.id, name: c.name, short: c.short, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
+  const field = (league && league.clubs && league.clubs.length) ? league.clubs : CLUBS.map(c => c.id);
+  for (const id of field){
+    const c = CLUB_BY_ID[id];
+    if (c) rows[c.id] = { id: c.id, name: c.name, short: c.short, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
+  }
   for (const f of league.fixtures){
     if (f.hs === null) continue;
     const h = rows[f.home], a = rows[f.away];
