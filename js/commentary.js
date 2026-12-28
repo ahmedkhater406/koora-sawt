@@ -461,6 +461,25 @@ export const C = {
     `كابتن سامي، المدرب المساعد، دخل غرفة الملابس. النتيجة ${mine} مقابل ${theirs}. بيقولك: يا ${short}، نعمل إيه في الشوط التاني؟`,
     `كابتن سامي واقف وسط اللاعيبة في الاستراحة، والنتيجة ${mine} مقابل ${theirs}. مستني كلمتك: إيه خطة الشوط التاني؟`
   ]),
+  venue: (stadium, city, away, abroad) => {
+    const place = stadium ? `${stadium}${city ? ' في ' + city : ''}` : 'الملعب';
+    if (!away) return pickFresh('venueHome', [
+      `الماتش النهاردة على ${place}، وأرضك وملعبك.`,
+      `إحنا على ${place}. ملعبك، وجمهورك.`
+    ]);
+    return pickFresh('venueAway', abroad ? [
+      `الماتش بره مصر، على ${place}. سفر وملعب مش بتاعك.`,
+      `إحنا في ${place}. أرض الخصم، والجمهور كله ضدك.`,
+      `الماتش في ${place} بره مصر. رحلة طويلة وملعب مش مألوف.`
+    ] : [
+      `الماتش على ${place}، أرض الخصم.`,
+      `إحنا على ${place}. جمهورهم، وملعبهم.`
+    ]);
+  },
+  referee: (name, styleText, note, compName) => pickFresh('ref', [
+    `حكم الماتش: ${name}، ${styleText}${note ? '، ' + note : ''}. وهو حكم ${compName} طول البطولة.`,
+    `الحكم النهاردة ${name}، ${note || styleText}. نفس الحكم في كل ماتشات ${compName}.`
+  ]),
   captainIntro: (name, leading) => pickFresh('capIntro', leading ? [
     `${name}، كابتن الفريق، رفع إيده وقال: فاضل عشر دقايق وإحنا متقدمين. عايز نعمل إيه؟`,
     `${name} الكابتن جه عليك: إحنا متقدمين بهدف والوقت بيجري. إيه الخطة؟`
