@@ -49,6 +49,10 @@ export class Game {
     $('#btn-resume').addEventListener('click', () => this.resumeMatch());
     $('#btn-next-league').addEventListener('click', () => { this.kind = 'league'; this.playCompetitionMatch(false); });
     $('#btn-next-cup').addEventListener('click', () => { this.kind = 'cup'; this.playCompetitionMatch(false); });
+    $('#btn-all-comps').addEventListener('click', () => this.renderComps());
+    $('#btn-comps-back').addEventListener('click', () => this.show('home'));
+    $('#btn-cups').addEventListener('click', () => this.renderCups());
+    $('#btn-cups-back').addEventListener('click', () => this.show('home'));
     $('#btn-league').addEventListener('click', () => this.openLeague('league'));
     $('#btn-cup').addEventListener('click', () => this.openLeague('cup'));
     $('#btn-change-club').addEventListener('click', () => this.renderClubs());
@@ -1008,6 +1012,135 @@ export class Game {
     body.appendChild(ul);
     this.show('league', { focus: false });
     this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
+  }
+
+  // ---------- صفحة البطولات ----------
+  compsLines(){
+    const S = this.S;
+    const lines = [];
+    const now = Date.now();
+    const left = (t) => t ? L.timeLeftText(t - now) : '';
+    // 1) اللي شغال دلوقتي
+    const lg = S.league;
+    if (lg){
+      const t = L.tableFor(lg);
+      const pos = t.findIndex(r => r.id === S.clubId) + 1;
+      const mine = t.find(r => r.id === S.clubId);
+      const fx = lg.round <= lg.totalRounds ? L.userFixture(lg, S.clubId) : null;
+      const opp = fx ? CLUB_BY_ID[fx.home === S.clubId ? fx.away : fx.home] : null;
+      lines.push(`شغال دلوقتي: ${lg.name}، الجولة ${Math.min(lg.round, lg.totalRounds)} من ${lg.totalRounds}، وفاضل ${left(lg.endsAt)} على آخر الموسم.${pos ? ` إنت في المركز ${pos} بـ${mine ? mine.pts : 0} نقطة.` : ''}${opp ? ` ماتشك الجاي ضد ${opp.name}.` : ''}`);
+    }
+    const cup = S.cup;
+    if (cup && !cup.done){
+      const tie = L.cupOpponent(cup, S.clubId);
+      const opp = tie ? CLUB_BY_ID[tie.home === S.clubId ? tie.away : tie.home] : null;
+      lines.push(`وفي الكؤوس: ${cup.name}، ${cup.stage}${cup.note ? ` (${cup.note})` : ''}، وفاضل ${left(cup.endsAt)}.${opp ? ` ماتشك ضد ${opp.name}.` : ' وفريقك مش في البطولة دي دلوقتي، وبتكمل لوحدها.'}`);
+    }
+    const intl = S.intl;
+    if (intl){
+      const fx = INTL.intlUserFixture(intl);
+      const opp = fx ? (fx.home === INTL.EGYPT ? fx.away : fx.home) : null;
+      lines.push(`ومع المنتخب: ${intl.name}${opp ? ` ضد ${INTL.nationName(opp)}` : ''}، وفاضل ${left(INTL.intlDueAt(intl))}.`);
+    }
+    // 2) اللي جاي
+    if (lg){
+      const nextId = L.nextLeagueEdition({ editionId: lg.editionId });
+      const nextEd = L.LEAGUE_EDITIONS.find(e => e.id === nextId);
+      if (nextEd){
+        const sizeText = /أندية|الـ/.test(nextEd.note || '') ? '' : ` ${nextEd.size} أندية،`;
+        lines.push(`الدوري اللي بعده: ${nextEd.name}، ${nextEd.note}${sizeText} وبيبدأ أول ما الموسم ده يخلص.`);
+      }
+    }
+    if (cup){
+      const upcoming = [];
+      let cur = cup.format;
+      for (let i = 0; i < 3; i++){
+        cur = L.nextCupFormat({ format: cur });
+        const f = L.CUP_FORMATS[cur];
+        if (f) upcoming.push(`${f.name} (${f.note || f.size + ' أندية'})`);
+      }
+      lines.push(`الكؤوس اللي جاية بعد كده: ${upcoming.join('، وبعده ')}.`);
+    }
+    if (intl){
+      const next = intl.kind === 'worldcup' ? 'تصفيات كأس العالم' : intl.kind === 'qualifiers' ? 'كأس العالم لو اتأهلنا، وإلا ماتش ودي دولي' : 'تصفيات كأس العالم';
+      lines.push(`اللي جاي مع المنتخب: ${next}.`);
+    }
+    // 3) اللي خلص
+    const trophies = S.trophies || [];
+    if (trophies.length){
+      const last = trophies.slice(-5).reverse().map(t => EXTRAS.trophyLine(t));
+      lines.push(`بطولات خلصت وكسبتها: ${last.join('، و')}.`);
+    } else {
+      lines.push('لسه ما كسبتش بطولة. البطولات اللي خلصت هتتسجل هنا.');
+    }
+    if (S.seasons && S.seasons.length){
+      const last = S.seasons[S.seasons.length - 1];
+      lines.push(`آخر موسم دوري: البطل ${last.champion}، وإنت خلصت في المركز ${last.pos} بـ${last.pts} نقطة.`);
+    }
+    if (S.intlHistory && S.intlHistory.length){
+      const last = S.intlHistory.slice(-3).reverse().map(h => `${h.name}: ${h.result}`);
+      lines.push(`آخر البطولات الدولية: ${last.join('، و')}.`);
+    }
+    return lines;
+  }
+
+  renderComps(){
+    this.ensureNation();
+    const lines = this.compsLines();
+    const body = $('#comps-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', 'كل بطولات اللعبة في مكان واحد: الشغال دلوقتي، واللي جاي، واللي خلص.'));
+    const ul = el('ul', 'plain');
+    lines.forEach(t => ul.appendChild(el('li', null, t)));
+    body.appendChild(ul);
+    this.show('comps', { focus: true });
+    lines.forEach(t => this.narr.say(t));
+  }
+
+  // ---------- صفحة بطولات الكأس ----------
+  cupsLines(){
+    const S = this.S;
+    const lines = [];
+    const now = Date.now();
+    const left = (t) => t ? L.timeLeftText(t - now) : '';
+    const cup = S.cup;
+    if (cup){
+      const tie = L.cupOpponent(cup, S.clubId);
+      const opp = tie ? CLUB_BY_ID[tie.home === S.clubId ? tie.away : tie.home] : null;
+      lines.push(`الكأس الشغالة دلوقتي: ${cup.name}${cup.note ? `، ${cup.note}` : ''}. الدور: ${cup.stage}. وفاضل ${left(cup.endsAt)}.`);
+      if (opp) lines.push(`ماتشك في البطولة دي ضد ${opp.name}، وبيبدأ لوحده في معاده.`);
+      else lines.push('فريقك مش في البطولة دي، وهي بتكمل لوحدها وآخرها بطل بيتعلن.');
+      const remaining = cup.ties ? cup.ties.filter(t => !t.winner).length : 0;
+      if (remaining) lines.push(`فاضل ${remaining} ماتشات في البطولة دي.`);
+    }
+    // الكؤوس اللي جاية
+    const upcoming = [];
+    let cur = cup ? cup.format : null;
+    for (let i = 0; i < 4; i++){
+      cur = L.nextCupFormat(cur ? { format: cur } : null);
+      const f = L.CUP_FORMATS[cur];
+      if (f) upcoming.push(`${f.name}: ${f.note || ''}`.trim());
+    }
+    lines.push(`الكؤوس اللي لسه جاية: ${upcoming.join('، ثم ')}.`);
+    // الكؤوس اللي خلصت
+    const cups = (S.trophies || []).filter(t => t.kind === 'كأس');
+    if (cups.length) lines.push(`كؤوس كسبتها: ${cups.slice(-6).reverse().map(t => `${EXTRAS.trophyLine(t)} (${L.endsText(t.when)})`).join('، و')}.`);
+    else lines.push('لسه ما كسبتش كأس. أول كأس تكسبها هتتسجل هنا بتاريخها.');
+    const intlCups = (S.trophies || []).filter(t => t.kind === 'منتخب');
+    if (intlCups.length) lines.push(`ومع المنتخب: ${intlCups.map(t => EXTRAS.trophyLine(t)).join('، و')}.`);
+    return lines;
+  }
+
+  renderCups(){
+    const lines = this.cupsLines();
+    const body = $('#cups-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', 'بطولات الكأس: الشغال دلوقتي، واللي جاي، واللي خلص.'));
+    const ul = el('ul', 'plain');
+    lines.forEach(t => ul.appendChild(el('li', null, t)));
+    body.appendChild(ul);
+    this.show('cups', { focus: true });
+    lines.forEach(t => this.narr.say(t));
   }
 
   // ---------- منتخب مصر ----------
