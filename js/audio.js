@@ -159,9 +159,28 @@ export class Sound {
     g.linearRampToValueAtTime(1, this.ctx.currentTime + 0.3);
   }
 
-  kick(){
-    this._noiseBurst({ dur: 0.06, type: 'bandpass', freq: 1000, q: 1.2, gain: 0.55 });
-    this._tone({ freq: 130, slideTo: 55, dur: 0.14, gain: 0.4 });
+  // قوة الشوت بتغيّر الصوت: قريب من المرمى أعلى وأحدّ، ومن بعيد أهدى وأتقل
+  kick(power = 1){
+    const p = Math.max(0.5, Math.min(1.6, Number(power) || 1));
+    this._noiseBurst({ dur: 0.05 + 0.02 * p, type: 'bandpass', freq: 900 + 320 * p, q: 1.2, gain: 0.4 + 0.18 * p });
+    this._tone({ freq: 120 + 22 * p, slideTo: 48, dur: 0.12 + 0.04 * p, gain: 0.3 + 0.12 * p });
+    if (p >= 1.25) this._noiseBurst({ dur: 0.04, type: 'highpass', freq: 2600, gain: 0.12 });
+  }
+
+  // العارضة: صوت معدني أعلى من القائم
+  crossbar(){
+    this._tone({ freq: 1560, dur: 0.5, type: 'triangle', gain: 0.28 });
+    this._tone({ freq: 2340, dur: 0.35, type: 'sine', gain: 0.14 });
+    this._noiseBurst({ dur: 0.04, type: 'highpass', freq: 3000, gain: 0.2 });
+    this.crowdSwell(0.3, 1.4);
+    this.gasp();
+  }
+
+  // شهقة الجمهور: كورة عدّت قريبة
+  gasp(){
+    this._noiseBurst({ dur: 0.22, type: 'bandpass', freq: 620, q: 1.1, gain: 0.2 });
+    this._noiseBurst({ dur: 0.24, type: 'bandpass', freq: 1150, q: 1.4, gain: 0.16, delay: 0.14 });
+    this._tone({ freq: 260, slideTo: 340, dur: 0.35, gain: 0.05, type: 'sine' });
   }
 
   pass(){
@@ -199,10 +218,11 @@ export class Sound {
     this.crowdSwell(0.34, 1.8);
   }
 
-  save(){
+  save(kind){
     this._noiseBurst({ dur: 0.11, type: 'lowpass', freq: 650, gain: 0.5 });
     this._tone({ freq: 180, slideTo: 120, dur: 0.09, gain: 0.2 });
-    this.crowdSwell(0.24, 1.5);
+    if (kind === 'fingertip') this.glove();
+    this.crowdSwell(kind === 'fingertip' ? 0.34 : 0.24, 1.5);
   }
 
   glove(){ this._noiseBurst({ dur: 0.07, type: 'bandpass', freq: 900, q: 1.6, gain: 0.4 }); }
@@ -241,13 +261,18 @@ export class Sound {
     }
   }
 
-  goal(){
+  // نوع الهدف بيغيّر طبقات الصوت
+  goal(flavor){
     if (!this.ctx) return;
-    this.crowdSwell(0.62, 5);
+    const kind = typeof flavor === 'string' ? flavor : '';
+    const roar = kind === 'header' ? 4.2 : kind === 'long' ? 5.6 : kind === 'freekick' ? 5.2 : kind === 'pen' ? 4.4 : 5;
+    this.crowdSwell(kind === 'pen' ? 0.5 : 0.62, roar);
     this._tone({ freq: 2320, dur: 0.22, type: 'sine', gain: 0.18, vibrato: 30 });
-    this.horn();
-    this.drum(14, 0.15);
+    if (kind !== 'header') this.horn();
+    this.drum(kind === 'header' ? 18 : kind === 'long' ? 10 : 14, kind === 'header' ? 0.13 : 0.15);
+    this.net();
     this._noiseBurst({ dur: 1.2, type: 'bandpass', freq: 1200, q: 0.7, gain: 0.1, delay: 0.3 });
+    if (kind === 'freekick' || kind === 'long') this._tone({ freq: 1560, dur: 0.4, type: 'sine', gain: 0.08, delay: 0.15 });
   }
 
   chant(kind = 'drums'){
