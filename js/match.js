@@ -285,7 +285,7 @@ export class Match {
         beats.push({ line: `عرضية حلوة من ${this.nm(creator)} في المنطقة!`, sound: 'pass' });
         const header = this.player(me, 'ATT');
         beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
-        return this._shot(me, header, 0.75, beats);
+        return this._shot(me, header, 0.75, beats, 'header');
       }
       beats.push({ line: 'العرضية طلعت ضعيفة، والدفاع شالها.', sound: 'tackle' });
       this._flip(opp, 0);
@@ -295,7 +295,7 @@ export class Match {
       const p = clamp(0.5 + (midA - def) / 150, 0.2, 0.82);
       if (rnd() < p){
         beats.push({ line: `تمريرة بين المدافعين، و${this.nm(shooter)} لوحده قدام المرمى!`, sound: 'pass' });
-        return this._shot(me, shooter, 1.25, beats);
+        return this._shot(me, shooter, 1.25, beats, 'break');
       }
       beats.push({ line: 'التمريرة اتقطعت، والخصم خد الكورة.', sound: 'tackle' });
       this._flip(opp, 0);
@@ -355,7 +355,7 @@ export class Match {
     return { beats, pending: null };
   }
 
-  _shot(side, shooter, quality, beats){
+  _shot(side, shooter, quality, beats, kind){
     const opp = 1 - side;
     const att = this.strength(side, 'att'), def = this.strength(opp, 'def');
     let p = clamp(0.19 + (att - def) / 85, 0.07, 0.55) * quality;
@@ -390,12 +390,18 @@ export class Match {
         hatTrick: this.goalCount[key] === 3
       };
       const isStar = this.stars[side] && this.stars[side].name === shooter.name;
+      const kindUse = kind || (quality >= 1.2 ? 'break' : quality <= 0.62 ? 'long' : null);
       let line = isMine
-        ? C.goal(this.nm(shooter), this.sides[side].club.short, this.minute, scored, before, this.sides[opp].club.short, ctx)
-        : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]);
+        ? (kindUse
+            ? C.goalOfKind(kindUse, this.nm(shooter), this.minute, scored, before)
+            : C.goal(this.nm(shooter), this.sides[side].club.short, this.minute, scored, before, this.sides[opp].club.short, ctx))
+        : (kindUse
+            ? C.goalAgainstOfKind(kindUse, this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me])
+            : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]));
       if (isStar) line += ' نجم الفريق بيسجل.';
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
       beats.push({ line, sound: 'goal', tone: 'goal', pause: 350, ring: 1400 });
+      if (kindUse) beats.push({ line: C.replay(kindUse, this.nm(shooter)), pause: 500 });
       this._flip(opp, 0);
       return { beats, pending: null };
     }
@@ -549,14 +555,14 @@ export class Match {
     this.pendingPlayer = null;
     if (action === 'fk-shoot'){
       beats.push({ line: `${this.nm(shooter)} بيحط الكورة وبيشوطها مباشرة!`, sound: 'kick' });
-      return this._shot(me, shooter, 0.85, beats);
+      return this._shot(me, shooter, 0.85, beats, 'freekick');
     }
     if (action === 'fk-cross'){
       const header = this.player(me, 'ATT');
       beats.push({ line: `عرضية من الفاول في المنطقة!`, sound: 'pass' });
       if (rnd() < 0.5){
         beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
-        return this._shot(me, header, 0.85, beats);
+        return this._shot(me, header, 0.85, beats, 'header');
       }
       beats.push({ line: C.cornerCleared(), sound: 'tackle' });
       this._flip(opp, 0);
@@ -575,7 +581,7 @@ export class Match {
       beats.push({ line: `الكورة مرفوعة في المنطقة... ${this.nm(header)} بيطلع لها!`, sound: 'pass' });
       if (rnd() < 0.42){
         beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
-        return this._shot(me, header, 0.85, beats);
+        return this._shot(me, header, 0.85, beats, 'header');
       }
       beats.push({ line: C.cornerCleared(), sound: 'tackle' });
       this._flip(opp, 0);
@@ -615,7 +621,7 @@ export class Match {
         const header = this.player(me, 'ATT');
         beats.push({ line: C.counterWideOk(this.nm(p), this.nm(header)), sound: 'pass' });
         beats.push({ line: `${this.nm(header)} بيضربها برأسه!`, sound: 'kick' });
-        return this._shot(me, header, 0.9, beats);
+        return this._shot(me, header, 0.9, beats, 'header');
       }
       beats.push({ line: C.counterWideBad(this.nm(this.player(opp, 'DEF'))), sound: 'tackle' });
       this._flip(opp, 0);
@@ -624,7 +630,7 @@ export class Match {
     if (action === 'ct-through'){
       if (rnd() < clamp(0.42 + (att - def) / 150, 0.15, 0.7)){
         beats.push({ line: C.counterThroughOk(this.nm(p)), sound: 'pass' });
-        return this._shot(me, p, 1.3, beats);
+        return this._shot(me, p, 1.3, beats, 'break');
       }
       beats.push({ line: C.offside(this.nm(p)), sound: 'whistle' });
       this._flip(opp, 0);
@@ -634,7 +640,7 @@ export class Match {
       beats.push({ line: C.counterRunOk(this.nm(p)), sound: 'roll' });
       if (rnd() < 0.45){
         beats.push({ line: `${this.nm(p)} دخل المنطقة وبقى قدام المرمى!`, sound: 'kick' });
-        return this._shot(me, p, 1.1, beats);
+        return this._shot(me, p, 1.1, beats, 'break');
       }
       this.zone = 2;
       return { beats, pending: null };
