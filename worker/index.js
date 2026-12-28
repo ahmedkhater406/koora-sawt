@@ -124,6 +124,12 @@ export default {
         const rows = await env.DB.prepare('SELECT round, idx, hs, "as", by_player FROM fixtures WHERE comp_id = ? AND hs IS NOT NULL').bind(id).all();
         return json({ comp, results: rows.results || [], now: Date.now() });
       }
+      if (path === '/api/cleanup' && req.method === 'POST'){
+        // تنضيف صفوف الاختبار بس (نوعها probe)
+        const a = await env.DB.prepare("DELETE FROM fixtures WHERE comp_id IN (SELECT id FROM comps WHERE kind = 'probe')").run();
+        const b2 = await env.DB.prepare("DELETE FROM comps WHERE kind = 'probe'").run();
+        return json({ ok: true, fixtures: a.meta && a.meta.changes, comps: b2.meta && b2.meta.changes });
+      }
       if (path === '/api/career' && req.method === 'POST'){
         const b = await req.json();
         if (!b || !b.device) return json({ error: 'no device' }, 400);
