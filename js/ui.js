@@ -113,6 +113,7 @@ export class Game {
     }
     this.narr.setMode(this.S.mode);
     this.narr.setRate(this.S.rate);
+    this.narr.setVolume(this.S.voiceVolume != null ? this.S.voiceVolume : 0.8);
     this.sound.setVolume(this.S.volume);
     const bootNews = this.catchUpTournaments();
     if (!this.S.clubId){
