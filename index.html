@@ -49,6 +49,7 @@
       <button type="button" class="big" id="btn-team">حالة الفريق كاملة</button>
       <button type="button" class="big" id="btn-training">التدريب</button>
       <button type="button" class="big" id="btn-bids">عروض الأندية على لاعيبتك</button>
+      <button type="button" class="big" id="btn-nation">منتخب مصر</button>
       <button type="button" class="big" id="btn-academy">أكاديمية الشباب</button>
       <button type="button" class="big" id="btn-trophies">خزانة البطولات</button>
       <button type="button" class="big" id="btn-daily">تحدي اليوم</button>
@@ -147,6 +148,37 @@
     <div id="career-body"></div>
     <div class="choices">
       <button type="button" class="big secondary" id="btn-career-back">رجوع للقائمة</button>
+    </div>
+  </section>
+
+  <!-- 5.9.1 منتخب مصر -->
+  <section class="screen" id="screen-nation" hidden aria-labelledby="h-nation">
+    <h2 id="h-nation" tabindex="-1">منتخب مصر</h2>
+    <div id="nation-body"></div>
+    <div class="choices">
+      <button type="button" class="big primary" id="btn-nation-play">العب ماتش المنتخب</button>
+      <button type="button" class="big" id="btn-nation-intl">البطولات الدولية</button>
+      <button type="button" class="big" id="btn-nation-callup">غيّر التشكيلة واستدعي لاعيبة</button>
+      <button type="button" class="big secondary" id="btn-nation-back">رجوع للقائمة</button>
+    </div>
+  </section>
+
+  <!-- 5.9.2 البطولات الدولية -->
+  <section class="screen" id="screen-intl" hidden aria-labelledby="h-intl">
+    <h2 id="h-intl" tabindex="-1">البطولات الدولية</h2>
+    <div id="intl-body"></div>
+    <div class="choices">
+      <button type="button" class="big primary" id="btn-intl-play">العب ماتش المنتخب</button>
+      <button type="button" class="big secondary" id="btn-intl-back">رجوع</button>
+    </div>
+  </section>
+
+  <!-- 5.9.3 استدعاء اللاعيبة -->
+  <section class="screen" id="screen-callup" hidden aria-labelledby="h-callup">
+    <h2 id="h-callup" tabindex="-1">استدعاء لاعيبة للمنتخب</h2>
+    <div id="callup-body"></div>
+    <div class="choices">
+      <button type="button" class="big secondary" id="btn-callup-back">رجوع للمنتخب</button>
     </div>
   </section>
 
