@@ -233,6 +233,9 @@ export class Game {
     const body = $('#squad-body');
     body.innerHTML = '';
     body.appendChild(el('p', 'card', `فريقك: ${CLUB_BY_ID[this.S.clubId].name}. الميزانية: ${this.moneyText(this.S.budget || 0)}.`));
+    const badgeNames = { firstWin: 'أول فوز', bigWin: 'فوز كبير', fiveWins: 'خمس انتصارات', tenWins: 'عشرة انتصارات', cleanSheet: 'شبكة نظيفة' };
+    const have = Object.keys(this.S.badges || {}).filter(k => this.S.badges[k]).map(k => badgeNames[k] || k);
+    body.appendChild(el('p', null, `الجوايز: ${have.length ? have.join('، ') : 'لسه مفيش. اكسب ماتش وخد أول جايزة'}. الانتصارات: ${this.S.wins || 0}.`));
     const xi = squad.slice(0, 11), bench = squad.slice(11);
     body.appendChild(el('h3', null, 'التشكيل الأساسي'));
     const ul1 = el('ul', 'plain');
