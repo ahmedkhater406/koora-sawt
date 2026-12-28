@@ -1,5 +1,5 @@
 // البطولات: الدوري والكأس، الجدول، والحفظ في المتصفح.
-import { CLUBS, CLUB_BY_ID } from './data.js';
+import { CLUBS, CLUB_BY_ID, FOREIGN_CLUBS } from './data.js';
 import { quickSim } from './match.js';
 
 const KEY = 'koora-sawt-v1';
@@ -37,7 +37,11 @@ export function defaultState(){
     trophies: [],
     daily: null,
     attendance: 0,
-    ticketIncome: 0
+    ticketIncome: 0,
+    nationSquad: null,
+    intl: null,
+    intlHistory: [],
+    pressSeen: []
   };
 }
 
@@ -256,10 +260,11 @@ export const CUP_FORMATS = {
   two:   { id: 'two',   name: 'كأس السوبر المصري', size: 2, firstStage: 'النهائي', note: 'ماتش واحد ضد أقوى نادي' },
   eightB:{ id: 'eightB',name: 'كأس الرابطة', size: 8, firstStage: 'دور الثمانية', note: '8 أندية، خروج مغلوب' },
   fourB: { id: 'fourB', name: 'كأس الصداقة', size: 4, firstStage: 'دور الأربعة', note: '4 أندية، ماتشين ونهاية' },
-  twoB:  { id: 'twoB',  name: 'كأس التحدي', size: 2, firstStage: 'النهائي', note: 'ماتش واحد، الكل أو لا شيء' }
+  twoB:  { id: 'twoB',  name: 'كأس التحدي', size: 2, firstStage: 'النهائي', note: 'ماتش واحد، الكل أو لا شيء' },
+  world: { id: 'world', name: 'كأس أبطال العالم', size: 8, firstStage: 'ربع النهائي', note: 'أقوى أندية أوروبا مع أبطال مصر', world: true }
 };
 
-const CUP_CYCLE = ['eight', 'four', 'two', 'eightB', 'fourB', 'twoB'];
+const CUP_CYCLE = ['eight', 'four', 'two', 'eightB', 'fourB', 'twoB', 'world'];
 
 export function nextCupFormat(cup){
   const i = cup && cup.format ? CUP_CYCLE.indexOf(cup.format) : -1;
@@ -274,7 +279,15 @@ function shuffleIn(arr){
 export function newCup(clubId, formatId = 'eight'){
   const fmt = CUP_FORMATS[formatId] || CUP_FORMATS.eight;
   let others = CLUBS.map(c => c.id).filter(id => id !== clubId);
-  if (fmt.size === 2){
+  if (fmt.world){
+    const foreign = shuffleIn(FOREIGN_CLUBS.map(c => c.id)).slice(0, 4);
+    const egypt = CLUBS.map(c => c.id).filter(id => id !== clubId)
+      .sort((a, b) => {
+        const A = CLUB_BY_ID[a], B = CLUB_BY_ID[b];
+        return (B.att + B.mid + B.def) - (A.att + A.mid + A.def);
+      }).slice(0, 3);
+    others = [...foreign, ...egypt];
+  } else if (fmt.size === 2){
     others = others.slice().sort((a, b) => {
       const A = CLUB_BY_ID[a], B = CLUB_BY_ID[b];
       return (B.att + B.mid + B.def) - (A.att + A.mid + A.def);
