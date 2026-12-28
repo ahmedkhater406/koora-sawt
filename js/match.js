@@ -6,9 +6,18 @@ const rnd = () => Math.random();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
 
-function sideOf(clubId, isHome, suspended = []){
+function sideOf(clubId, isHome, suspended = [], squad = null){
   const club = CLUB_BY_ID[clubId];
-  const { xi, bench } = startingEleven(clubId);
+  let xi, bench;
+  if (squad && squad.length >= 11){
+    // تشكيلة اللاعب نفسه (اللي بيشتري ويبيع فيها)
+    const list = squad.map(p => ({ ...p, stamina: 100 }));
+    xi = list.slice(0, 11);
+    bench = list.slice(11, 16);
+  } else {
+    const base = startingEleven(clubId);
+    xi = base.xi; bench = base.bench;
+  }
   // الموقوفين بيقعدوا برة، والبدلاء بينزلوا مكانهم
   if (suspended && suspended.length){
     for (let i = 0; i < xi.length; i++){
@@ -21,10 +30,11 @@ function sideOf(clubId, isHome, suspended = []){
 }
 
 export class Match {
-  constructor({ homeId, awayId, userSide = 0, suspended = [], needsWinner = false }){
+  constructor({ homeId, awayId, userSide = 0, suspended = [], needsWinner = false, squad = null }){
     this.needsWinner = !!needsWinner;
     this.levelAfterET = false;
-    this.sides = [sideOf(homeId, true, userSide === 0 ? suspended : []), sideOf(awayId, false, userSide === 1 ? suspended : [])];
+    this.sides = [sideOf(homeId, true, userSide === 0 ? suspended : [], userSide === 0 ? squad : null),
+                  sideOf(awayId, false, userSide === 1 ? suspended : [], userSide === 1 ? squad : null)];
     this.styles = [styleOf(homeId), styleOf(awayId)];
     this.stars = [starOf(homeId), starOf(awayId)];
     this.difficulty = 'normal';
