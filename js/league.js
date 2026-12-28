@@ -23,8 +23,15 @@ export function load(){
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaultState();
-    const s = JSON.parse(raw);
-    return Object.assign(defaultState(), s);
+    const s = Object.assign(defaultState(), JSON.parse(raw));
+    // لو الأندية اتغيّرت (زي ما بقينا أندية حقيقية)، بنبدأ من جديد بدل ما نكسر الحفظ القديم
+    if (s.clubId && !CLUB_BY_ID[s.clubId]){
+      s.clubId = null; s.league = null; s.cup = null; s.match = null;
+      s.discipline = {}; s.seasons = []; s.scorers = {}; s.history = [];
+    } else if (s.league && s.league.clubs && s.league.clubs.some(id => !CLUB_BY_ID[id])){
+      s.league = null; s.cup = null; s.match = null;
+    }
+    return s;
   } catch(e){ return defaultState(); }
 }
 
