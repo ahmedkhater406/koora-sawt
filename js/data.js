@@ -50,12 +50,12 @@ const POSITIONS = [
 ];
 
 const usedNames = new Set();
+const squadCache = new Map();
 
-// لاعيبة النادي بتتولّد بنفس الأسماء كل مرة (بذرة ثابتة من رقم النادي)
-export function squadFor(clubId){
-  const club = CLUB_BY_ID[clubId];
-  if (!club) return [];
-  const r = rng(1000 + CLUBS.findIndex(c => c.id === clubId) * 977);
+// لاعيبة كل نادي بتتولّد بنفس الأسماء كل مرة، وبترتيب ثابت لكل الأندية،
+// عشان نفس اللاعب يفضل بنفس الاسم في كل ماتش مهما كان ترتيب الفريقين.
+function buildSquad(club){
+  const r = rng(1000 + CLUBS.findIndex(c => c.id === club.id) * 977);
   const players = [];
   let num = 1;
   for (const pos of POSITIONS){
@@ -68,11 +68,19 @@ export function squadFor(clubId){
       if (!name) name = 'لاعب ' + club.short + ' ' + num;
       const base = pos.role === 'GK' ? club.def : pos.role === 'DEF' ? club.def : pos.role === 'MID' ? club.mid : club.att;
       const rating = Math.max(55, Math.min(92, Math.round(base + (r() * 12 - 6))));
-      players.push({ id: clubId + '-p' + num, name, role: pos.role, roleLabel: pos.label, number: num, rating, stamina: 100 });
+      players.push({ id: club.id + '-p' + num, name, role: pos.role, roleLabel: pos.label, number: num, rating, stamina: 100 });
       num++;
     }
   }
   return players;
+}
+
+export function squadFor(clubId){
+  if (!squadCache.size){
+    usedNames.clear();
+    for (const c of CLUBS) squadCache.set(c.id, buildSquad(c));
+  }
+  return squadCache.get(clubId) || [];
 }
 
 // التشكيل الأساسي: حارس + 4 دفاع + 4 وسط + 2 هجوم
