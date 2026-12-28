@@ -4,6 +4,7 @@ import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
+import * as EXTRAS from './extras.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -62,6 +63,12 @@ export class Game {
     $('#btn-bids-back').addEventListener('click', () => this.show('home'));
     $('#btn-career').addEventListener('click', () => this.renderCareer());
     $('#btn-career-back').addEventListener('click', () => this.show('home'));
+    $('#btn-academy').addEventListener('click', () => this.renderAcademy());
+    $('#btn-academy-back').addEventListener('click', () => this.show('home'));
+    $('#btn-trophies').addEventListener('click', () => this.renderTrophies());
+    $('#btn-trophies-back').addEventListener('click', () => this.show('home'));
+    $('#btn-daily').addEventListener('click', () => this.renderDaily());
+    $('#btn-daily-back').addEventListener('click', () => this.show('home'));
     $('#btn-settings').addEventListener('click', () => this.renderSettings());
     $('#btn-help').addEventListener('click', () => this.renderHelp());
     $('#btn-club-back').addEventListener('click', () => this.show('home'));
@@ -140,24 +147,144 @@ export class Game {
   }
 
   // ---------- البطولات اللي بتشتغل لوحدها ----------
-  catchUpTournaments(){
-    if (this.S.match){
-      // لو الماتش اللي متساب عدّى ميعاده، بيتقفل بالنتيجة اللي وصلها ومش بيتلعب تاني
-      const saved = this.S.match;
-      let due = null;
-      if (saved.mode === 'league' && this.S.league && saved.fixture && saved.fixture.round){
-        due = L.roundDueAt(this.S.league, saved.fixture.round);
-      } else if (saved.mode === 'cup' && this.S.cup){
-        due = L.cupStageDue(this.S.cup);
+  openMatchDue(){
+    if (this.M && (this.mode === 'league' || this.mode === 'cup') && this.fixture){
+      const due = this.mode === 'league' && this.S.league
+        ? L.roundDueAt(this.S.league, this.fixture.round || this.S.league.round)
+        : (this.S.cup ? L.cupStageDue(this.S.cup) : null);
+      return { due, live: true };
+    }
+    const saved = this.S.match;
+    if (!saved) return null;
+    let due = null;
+    if (saved.mode === 'league' && this.S.league && saved.fixture && saved.fixture.round){
+      due = L.roundDueAt(this.S.league, saved.fixture.round);
+    } else if (saved.mode === 'cup' && this.S.cup){
+      due = L.cupStageDue(this.S.cup);
+    }
+    return { due, saved };
+  }
+
+  // البطولة ما بتستناش حد: أي ماتش مفتوح ووقته خلص بيتقفل بالنتيجة اللي وصلها
+  settleOpenMatch(){
+    if (this._settling) return '';
+    this._settling = true;
+    try {
+      const m = this.M;
+      if (m){
+        const sh = m.score[0], sa = m.score[1];
+        let line = '';
+        if (this.mode === 'league' && this.fixture && this.S.league){
+          const round = this.S.league.round;
+          this.fixture.hs = sh; this.fixture.as = sa;
+          L.finishRound(this.S.league, this.S.clubId);
+          this.pushEvent(`الجولة ${round} (وقت خلص): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+          line = `وقت الجولة خلص والماتش كان لسه شغال، فالنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}.`;
+        } else if (this.mode === 'cup' && this.fixture && this.S.cup){
+          this.fixture.hs = sh; this.fixture.as = sa;
+          const me = m.userSide;
+          const level = sh === sa;
+          this.fixture.winner = level ? (me === 0 ? this.fixture.away : this.fixture.home) : (sh > sa ? this.fixture.home : this.fixture.away);
+          L.advanceCup(this.S.cup, this.S.clubId);
+          this.pushEvent(`كأس (وقت خلص): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+          line = `وقت دور الكأس خلص والماتش كان لسه شغال، فالنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}.`;
+        } else {
+          line = 'الماتش الودي اتقفل.';
+        }
+        this.M = null; this.pending = null; this.paused = false; this.overlay = false; this.busy = false;
+        this.S.match = null;
+        try { this.sound.stopCrowd(); } catch(e){}
+        try { this.narr.stop(); } catch(e){}
+        const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
+        L.save(this.S);
+        this.renderHome();
+        this.narr.say(line);
+        return line;
       }
-      if (!(due && Date.now() > due)) return [];
+      const saved = this.S.match;
+      if (!saved) return '';
+      const st = saved.state || {};
+      const sc = st.score || [0, 0];
+      let line = '';
+      if (saved.mode === 'league' && saved.fixture && this.S.league){
+        const fx = this.S.league.fixtures.find(f => f.round === saved.fixture.round && f.home === saved.fixture.home && f.away === saved.fixture.away);
+        if (fx && fx.hs === null){
+          fx.hs = sc[0]; fx.as = sc[1];
+          L.finishRound(this.S.league, this.S.clubId);
+          this.pushEvent(`الجولة ${saved.fixture.round} (وقت خلص): ${sc[0]} - ${sc[1]}`);
+        }
+        line = `الماتش اللي كان متساب اتقفل بالنتيجة اللي وصلها: ${sc[0]} مقابل ${sc[1]}.`;
+      } else if (saved.mode === 'cup' && saved.fixture && this.S.cup){
+        const tie = this.S.cup.ties.find(t => t.stage === saved.fixture.stage && t.home === saved.fixture.home && t.away === saved.fixture.away && !t.winner);
+        if (tie){
+          tie.hs = sc[0]; tie.as = sc[1];
+          const level = sc[0] === sc[1];
+          tie.winner = level ? (saved.userSide === 0 ? tie.away : tie.home) : (sc[0] > sc[1] ? tie.home : tie.away);
+          L.advanceCup(this.S.cup, this.S.clubId);
+        }
+        line = `ماتش الكأس اللي كان متساب اتقفل بالنتيجة اللي وصلها: ${sc[0]} مقابل ${sc[1]}.`;
+      }
       this.S.match = null;
       L.save(this.S);
+      return line;
+    } finally {
+      this._settling = false;
     }
+  }
+
+  // الماتش بيبدأ لوحده في ميعاده، من غير ما يستنى حد
+  autoStartDue(){
+    if (this.M || this.busy || this.overlay || this._settling) return false;
+    if (this.S.match && this.S.match.state) return false;
+    if (!this.S.clubId) return false;
+    const screen = document.querySelector('.screen:not([hidden])');
+    const id = screen ? screen.id : '';
+    if (id !== 'screen-home' && id !== 'screen-league') return false;
+    const now = Date.now();
+    const lg = this.S.league;
+    if (lg && lg.round <= lg.totalRounds){
+      const fx = L.userFixture(lg, this.S.clubId);
+      const start = L.roundStartAt(lg, lg.round);
+      const due = L.roundDueAt(lg, lg.round);
+      if (fx && fx.hs === null && start && now >= start && (!due || now < due)){
+        this.kind = 'league';
+        this.narr.say('الماتش بدأ لوحده في ميعاده. النظام هو اللي بيمشي البطولة مش إنت.');
+        this.playCompetitionMatch(false);
+        return true;
+      }
+    }
+    const cup = this.S.cup;
+    if (cup && !cup.done){
+      const tie = L.cupOpponent(cup, this.S.clubId);
+      const start = L.cupStageStartAt(cup);
+      const due = L.cupStageDue(cup);
+      if (tie && start && now >= start && (!due || now < due)){
+        this.kind = 'cup';
+        this.narr.say('دور الكأس بدأ لوحده في ميعاده. النظام هو اللي بيمشي البطولة.');
+        this.playCompetitionMatch(false);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  catchUpTournaments(){
     const news = [];
+    // ماتش مفتوح ووقته خلص: بيتقفل بالنتيجة اللي وصلها
+    const live = this.openMatchDue();
+    if (live && live.due && Date.now() > live.due){
+      const line = this.settleOpenMatch();
+      if (line) news.push(line);
+    }
     const sync = CAREER.syncRounds(this.S);
     if (sync.healed.length) news.push(`رجع من الإصابة: ${sync.healed.join('، و')}.`);
     if (sync.expired.length) news.push(`العرض على ${sync.expired[0].playerName} انتهى من غير رد، والنادي سحب طلبه.`);
+    EXTRAS.ensureDaily(this.S);
+    if (sync.delta > 0 && this.S.clubId){
+      const y = EXTRAS.youthTick(this.S);
+      if (y.added) news.push(`الأكاديمية طلّعت موهبة جديدة: ${y.added.name}، ${y.added.roleLabel}، عنده ${y.added.age} سنة، تقييمه ${y.added.rating} وممكن يوصل ${y.added.potential}.`);
+      if (y.grown.length) news.push(`شباب الأكاديمية اتحسنوا: ${y.grown.join('، و')}.`);
+    }
     const lg = this.S.league;
     if (lg && lg.round <= lg.totalRounds){
       const adv = L.autoAdvanceLeague(lg, this.S.clubId);
@@ -201,10 +328,14 @@ export class Game {
 
   _tickTournaments(){
     const news = this.catchUpTournaments();
-    if (!news.length) return;
     const matchOpen = this.M && !document.querySelector('#screen-match').hidden;
-    news.forEach(n => this.narr.say(n));
-    if (!matchOpen) this.renderHome();
+    if (news.length){
+      news.forEach(n => this.narr.say(n));
+      const scr = document.querySelector('.screen:not([hidden])');
+      const sid = scr ? scr.id : '';
+      if (!matchOpen && sid === 'screen-home') this.renderHome();
+    }
+    if (!matchOpen) this.autoStartDue();
   }
 
   // ---------- اختيار الفريق ----------
@@ -240,7 +371,7 @@ export class Game {
 
   _startTournamentClock(){
     if (this._clock) return;
-    this._clock = setInterval(() => { try { this._tickTournaments(); } catch(e){} }, 120000);
+    this._clock = setInterval(() => { try { this._tickTournaments(); } catch(e){} }, 60000);
   }
 
   // ---------- مجلس الإدارة والعقود ----------
@@ -501,6 +632,17 @@ export class Game {
     if (sus.length) extra += ` وفي موقوفين: ${sus.join('، و')}.`;
     const bids = this.S.bids || [];
     if (bids.length) extra += ` عندك ${bids.length} عروض من أندية تانية على لاعيبتك.`;
+    const ac = (this.S.academy || []).length;
+    if (ac) extra += ` وفي ${ac} مواهب في الأكاديمية.`;
+    extra += ' ' + EXTRAS.dailyText(this.S);
+    const tr = (this.S.trophies || []).length;
+    if (tr) extra += ` عندك ${tr} بطولات في الخزانة.`;
+    const ab = $('#btn-academy');
+    if (ab) ab.textContent = ac ? `أكاديمية الشباب (${ac} مواهب)` : 'أكاديمية الشباب';
+    const trb = $('#btn-trophies');
+    if (trb) trb.textContent = tr ? `خزانة البطولات (${tr})` : 'خزانة البطولات';
+    const db = $('#btn-daily');
+    if (db) db.textContent = (this.S.daily && this.S.daily.done) ? 'تحدي اليوم (خلص)' : 'تحدي اليوم';
     const bb = $('#btn-bids');
     if (bb) bb.textContent = bids.length ? `عروض الأندية على لاعيبتك (${bids.length})` : 'عروض الأندية على لاعيبتك';
     const tb = $('#btn-training');
@@ -564,6 +706,9 @@ export class Game {
           this.S.seasons.push({ season: this.S.seasons.length + 1, pos, pts: mine ? mine.pts : 0, champion: t[0].name, met });
         }
         seasonNews = { champion: t[0].name, pos, mine, obj, met, size: t.length, name: lg.name || 'الدوري' };
+        if (pos === 1){
+          seasonNews.trophy = EXTRAS.addTrophy(this.S, `${lg.name || 'الدوري'} — اللقب`, 'دوري', `المركز الأول بـ${mine ? mine.pts : 0} نقطة`);
+        }
         // العقد ومجلس الإدارة
         const career = this.S.career;
         if (career && career.status === 'manager'){
@@ -674,6 +819,7 @@ export class Game {
       this.show('league', { focus: true });
     } else if (seasonNews){
       this.show('league', { focus: true });
+      if (seasonNews.trophy) this.narr.say(`وكسبت لقب ${seasonNews.name}! اللقب اتسجل في خزانة البطولات.`);
       if (seasonNews.mine){
         this.narr.say(C.seasonSummary(seasonNews.champion, seasonNews.pos, seasonNews.mine.w, seasonNews.mine.d, seasonNews.mine.l, seasonNews.mine.gf, seasonNews.mine.ga));
         try { this.sound.knock(); } catch(e){}
@@ -801,6 +947,75 @@ export class Game {
     body.appendChild(ul);
     this.show('league', { focus: false });
     this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
+  }
+
+  // ---------- أكاديمية الشباب ----------
+  renderAcademy(msg){
+    EXTRAS.ensure(this.S);
+    const body = $('#academy-body');
+    body.innerHTML = '';
+    const ac = this.S.academy;
+    body.appendChild(el('p', 'card', 'الأكاديمية بتطلّع موهبة جديدة كل شوية، والشباب بيتحسنوا مع الجولات لحد ما يوصلوا لأقصى مستواهم. تقدر تطلع أي موهبة للفريق الأول، أو تسيبها تتمرن.'))
+    if (!ac.length){
+      body.appendChild(el('p', null, 'مفيش مواهب في الأكاديمية دلوقتي. كمل جولات والمواهب هتظهر.'));
+    } else {
+      ac.forEach(p => {
+        const card = el('div', 'card');
+        card.appendChild(el('p', null, `${p.name} — ${p.roleLabel} — عنده ${p.age} سنة — تقييمه ${p.rating} — ممكن يوصل ${p.potential}.`));
+        const box = el('div', 'choices');
+        const up = el('button', 'big', `طلّع ${p.name} للفريق الأول`);
+        up.type = 'button';
+        up.addEventListener('click', () => {
+          const r = EXTRAS.promoteYouth(this.S, p.id);
+          L.save(this.S);
+          this.renderAcademy(r.msg);
+        });
+        const out = el('button', 'big secondary', `سيب ${p.name} يمشي`);
+        out.type = 'button';
+        out.addEventListener('click', () => {
+          const r = EXTRAS.releaseYouth(this.S, p.id);
+          L.save(this.S);
+          this.renderAcademy(r.msg);
+        });
+        box.appendChild(up); box.appendChild(out);
+        card.appendChild(box);
+        body.appendChild(card);
+      });
+    }
+    this.show('academy', { focus: true });
+    this.narr.say(msg || (ac.length
+      ? `الأكاديمية. عندك ${ac.length} مواهب. ${ac.map(p => `${p.name} ${p.roleLabel}، تقييمه ${p.rating} وممكن يوصل ${p.potential}`).join('، و')}.`
+      : 'الأكاديمية فاضية دلوقتي.'));
+  }
+
+  // ---------- خزانة البطولات ----------
+  renderTrophies(msg){
+    EXTRAS.ensure(this.S);
+    const body = $('#trophies-body');
+    body.innerHTML = '';
+    const list = this.S.trophies || [];
+    body.appendChild(el('p', 'card', list.length ? `عندك ${list.length} بطولات في الخزانة.` : 'الخزانة فاضية. اكسب بطولة وهتلاقيها هنا.'));
+    if (list.length){
+      const ul = el('ul', 'plain');
+      list.slice().reverse().forEach(t => ul.appendChild(el('li', null, `${EXTRAS.trophyLine(t)} — ${L.endsText(t.when)}`)));
+      body.appendChild(ul);
+    }
+    this.show('trophies', { focus: true });
+    this.narr.say(msg || (list.length
+      ? `خزانة البطولات. ${list.slice().reverse().map(t => EXTRAS.trophyLine(t)).join('، و')}.`
+      : 'خزانة البطولات فاضية.'));
+  }
+
+  // ---------- تحدي اليوم ----------
+  renderDaily(msg){
+    const d = EXTRAS.ensureDaily(this.S);
+    const body = $('#daily-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', `تحدي النهاردة: ${d.text}. الجايزة ${EXTRAS.moneyText(d.reward)}.`));
+    body.appendChild(el('p', null, d.done ? 'خلصت التحدي، وخدت الجايزة.' : 'التحدي بيتحسب في أي ماتش بتلعبه، وبيتغير كل يوم بليل.'));
+    body.appendChild(el('p', null, `جمهورك دلوقتي ${this.S.fans} من 100، وعلاقتك بمجلس الإدارة ${this.S.boardRel} من 100.`));
+    this.show('daily', { focus: true });
+    this.narr.say(msg || (d.done ? `تحدي النهاردة خلص: ${d.text}.` : `تحدي النهاردة: ${d.text}. الجايزة ${EXTRAS.moneyText(d.reward)}.`));
   }
 
   // ---------- حالة الفريق كاملة ----------
