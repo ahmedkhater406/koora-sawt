@@ -49,6 +49,8 @@ export class Game {
     $('#btn-league').addEventListener('click', () => this.openLeague('league'));
     $('#btn-cup').addEventListener('click', () => this.openLeague('cup'));
     $('#btn-change-club').addEventListener('click', () => this.renderClubs());
+    $('#btn-board').addEventListener('click', () => this.renderBoard());
+    $('#btn-board-back').addEventListener('click', () => this.show('home'));
     $('#btn-squad').addEventListener('click', () => this.renderSquad());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
     $('#btn-settings').addEventListener('click', () => this.renderSettings());
@@ -97,7 +99,7 @@ export class Game {
     if (mode === 'tts'){
       this.narr.say('تمام، صوت اللعبة هو اللي هيقرأ لك. يلا نبدأ.');
     }
-    if (!this.S.clubId) this.renderClubs();
+    if (!this.S.clubId) this.renderBoard();
     else this.show('home');
   }
 
@@ -117,7 +119,7 @@ export class Game {
     this.sound.setVolume(this.S.volume);
     const bootNews = this.catchUpTournaments();
     if (!this.S.clubId){
-      if (this.S.mode && this.S.seenWelcome) this.renderClubs();
+      if (this.S.mode && this.S.seenWelcome) this.renderBoard();
       else this.show('welcome', { focus: true });
       bootNews.forEach(n => this.narr.say(n));
       this._startTournamentClock();
@@ -208,6 +210,84 @@ export class Game {
   _startTournamentClock(){
     if (this._clock) return;
     this._clock = setInterval(() => { try { this._tickTournaments(); } catch(e){} }, 120000);
+  }
+
+  // ---------- مجلس الإدارة والعقود ----------
+  makeOffers(n = 3){
+    const pool = CLUBS.slice();
+    for (let i = pool.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    return pool.slice(0, n).map(c => ({
+      clubId: c.id,
+      seasons: 2 + Math.floor(Math.random() * 2),
+      budget: 40000000 + Math.floor(Math.random() * 5) * 10000000
+    }));
+  }
+
+  renderBoard(){
+    const body = $('#board-body');
+    body.innerHTML = '';
+    const career = this.S.career || (this.S.career = { status: 'free', clubId: null, seasonsAtClub: 0, contractSeasons: 0, patience: 3, offer: null });
+    const box = el('div', 'choices');
+    const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); box.appendChild(b); return b; };
+
+    if (career.status !== 'manager' || !this.S.clubId){
+      const offers = career.offers && career.offers.length ? career.offers : (career.offers = this.makeOffers());
+      body.appendChild(el('p', 'card', 'مجلس الإدارة. مفيش عقد في إيدك دلوقتي. دي العروض اللي وصلتلك، وكل عرض فيه مدة العقد وهدف النادي والميزانية.'));
+      offers.forEach(o => {
+        const c = CLUB_BY_ID[o.clubId];
+        mk(`قبول العقد: ${c.name} — ${o.seasons} مواسم — الهدف: ${objectiveFor(o.clubId).text} — ميزانية ${this.moneyText(o.budget)}`, () => this.acceptOffer(o));
+      });
+      mk('رفض كل العروض', () => {
+        career.offers = this.makeOffers();
+        L.save(this.S);
+        this.renderBoard();
+        this.narr.say('رفضت العروض. دي عروض جديدة وصلت.');
+      }, 'secondary');
+      body.appendChild(box);
+      this.show('board', { focus: true });
+      const first = offers[0] ? CLUB_BY_ID[offers[0].clubId] : null;
+      this.narr.say(`مجلس الإدارة والعقود. عندك ${offers.length} عروض${first ? '، أولهم ' + first.name : ''}. كل عرض فيه المدة والهدف والميزانية. اقبل أو ارفض.`);
+      return;
+    }
+
+    const club = CLUB_BY_ID[this.S.clubId];
+    body.appendChild(el('p', 'card', `${club.name}. رئيس النادي: ${club.chair || 'مجلس الإدارة'}. عقدك: ${career.contractSeasons || 0} مواسم فاضلة. أنت مع النادي من ${career.seasonsAtClub || 0} مواسم.`));
+    body.appendChild(el('p', null, `هدف مجلس الإدارة: ${objectiveFor(this.S.clubId).text}. صبر المجلس: ${career.patience || 0} من 3.`));
+    if (career.offer && career.offer.type === 'renew'){
+      body.appendChild(el('p', 'card', `عرض تجديد من مجلس الإدارة: ${career.offer.seasons} مواسم كمان، ومكافأة ${this.moneyText(career.offer.bonus)} على الميزانية.`));
+      mk('قبول التجديد', () => {
+        career.contractSeasons = (career.contractSeasons || 0) + career.offer.seasons;
+        this.S.budget = (this.S.budget || 0) + career.offer.bonus;
+        career.patience = 3;
+        career.offer = null;
+        L.save(this.S);
+        this.renderBoard();
+        this.narr.say(`جددت مع ${club.name}. عقدك بقى ${career.contractSeasons} مواسم.`);
+      });
+      mk('رفض التجديد', () => {
+        career.offer = null;
+        L.save(this.S);
+        this.renderBoard();
+        this.narr.say('رفضت التجديد. عقدك الحالي بيكمل لحد آخره، وبعدها نشوف.');
+      }, 'secondary');
+    }
+    body.appendChild(box);
+    this.show('board', { focus: true });
+    this.narr.say(`مجلس الإدارة. أنت مدير ${club.name}. عقدك ${career.contractSeasons || 0} مواسم. هدف النادي ${objectiveFor(this.S.clubId).text}. صبر المجلس ${career.patience || 0} من 3.${career.offer && career.offer.type === 'renew' ? ' وفيه عرض تجديد مستنيك.' : ''}`);
+  }
+
+  acceptOffer(o){
+    const club = CLUB_BY_ID[o.clubId];
+    this.S.clubId = o.clubId;
+    this.S.budget = o.budget;
+    this.S.career = { status: 'manager', clubId: o.clubId, seasonsAtClub: 0, contractSeasons: o.seasons, patience: 3, offer: null, offers: [] };
+    const base = startingEleven(o.clubId);
+    this.S.squad = [...base.xi, ...base.bench].map(p => ({ ...p, stamina: 100 }));
+    this.S.league = L.newLeague(o.clubId);
+    this.S.cup = L.newCup(o.clubId);
+    L.save(this.S);
+    this.renderHome();
+    this.narr.say(`وقّعت مع ${club.name}. عقدك ${o.seasons} مواسم، وميزانيتك ${this.moneyText(o.budget)}. هدف مجلس الإدارة: ${objectiveFor(o.clubId).text}. يلا نبدأ.`);
   }
 
   // ---------- فريقي والسوق ----------
@@ -337,6 +417,7 @@ export class Game {
   }
 
   renderHome(){
+    if (this.S.career && this.S.career.status === 'free') { this.renderBoard(); return; }
     const homeNews = this.catchUpTournaments();
     const c = CLUB_BY_ID[this.S.clubId];
     const line = c ? `فريقك: ${c.name} (${c.nick}). ملعبك: ${c.stadium}.` : 'لسه مختارتش فريق.';
@@ -442,6 +523,24 @@ export class Game {
           this.S.seasons.push({ season: this.S.seasons.length + 1, pos, pts: mine ? mine.pts : 0, champion: t[0].name, met });
         }
         seasonNews = { champion: t[0].name, pos, mine, obj, met, size: t.length, name: lg.name || 'الدوري' };
+        // العقد ومجلس الإدارة
+        const career = this.S.career;
+        if (career && career.status === 'manager'){
+          career.seasonsAtClub = (career.seasonsAtClub || 0) + 1;
+          career.contractSeasons = Math.max(0, (career.contractSeasons || 0) - 1);
+          if (met){
+            career.offer = { type: 'renew', seasons: 2, bonus: 10000000 };
+            seasonNews.career = 'renew';
+          } else {
+            career.patience = Math.max(0, (career.patience || 0) - 1);
+            if (career.patience === 0){
+              career.status = 'free'; career.offer = null; career.offers = this.makeOffers();
+              seasonNews.career = 'sacked';
+            } else {
+              seasonNews.career = 'warning';
+            }
+          }
+        }
         this.S.league = L.newLeague(this.S.clubId, L.nextLeagueEdition(lg));
         L.save(this.S);
       }
@@ -540,6 +639,14 @@ export class Game {
         this.narr.say(C.chairVerdict(CLUB_BY_ID[this.S.clubId].short, seasonNews.met, seasonNews.pos, seasonNews.obj.text), { pitch: 0.62, rate: 0.92 });
       }
       this.narr.say(`موسم جديد بدأ على طول: ${this.S.league.name}. ${this.S.league.note}. ${this.S.league.clubs ? this.S.league.clubs.length : 12} فرق. هدف مجلس الإدارة: ${objectiveFor(this.S.clubId).text}.`);
+      const car = this.S.career;
+      if (seasonNews.career === 'renew'){
+        this.narr.say('مجلس الإدارة عايز يجدد عقدك: موسمين كمان ومكافأة 10 مليون على الميزانية. اقبل أو ارفض من «مجلس الإدارة والعقد».');
+      } else if (seasonNews.career === 'warning'){
+        this.narr.say(`مجلس الإدارة حذّرك. فاضل لك ${car ? car.patience : 1} فرصة قبل ما ينهوا التعاقد.`);
+      } else if (seasonNews.career === 'sacked'){
+        this.narr.say('مجلس الإدارة أنهى التعاقد معاك. عندك عروض جديدة من أندية تانية، من «مجلس الإدارة والعقد».');
+      }
     } else {
       const cd = isCup && cup && cup.endsAt
         ? ` وقت النسخة بيخلص بعد ${L.timeLeftText(cup.endsAt - Date.now())}.`
