@@ -27,9 +27,9 @@ jobs:
       - name: Stage site files
         run: |
           rm -rf dist && mkdir -p dist
-          cp index.html dist/
-          cp -r css dist/css
-          cp -r js dist/js
+          rsync -a --exclude='.git' --exclude='.github' --exclude='.deploy' \
+                --exclude='.gitignore' --exclude='README.md' --exclude='CNAME' \
+                ./ dist/
 
       - name: Compare with live Cloudflare site
         id: check
