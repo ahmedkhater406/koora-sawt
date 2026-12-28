@@ -6,15 +6,23 @@ const rnd = () => Math.random();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
 
-function sideOf(clubId, isHome){
+function sideOf(clubId, isHome, suspended = []){
   const club = CLUB_BY_ID[clubId];
   const { xi, bench } = startingEleven(clubId);
+  // الموقوفين بيقعدوا برة، والبدلاء بينزلوا مكانهم
+  if (suspended && suspended.length){
+    for (let i = 0; i < xi.length; i++){
+      if (!suspended.includes(xi[i].name)) continue;
+      const rep = bench.find(b => !suspended.includes(b.name) && !xi.some(x => x.name === b.name));
+      if (rep){ bench.splice(bench.indexOf(rep), 1); xi[i] = rep; }
+    }
+  }
   return { club, xi, bench, subs: 0, goals: [], yellows: [], reds: [], isHome };
 }
 
 export class Match {
-  constructor({ homeId, awayId, userSide = 0 }){
-    this.sides = [sideOf(homeId, true), sideOf(awayId, false)];
+  constructor({ homeId, awayId, userSide = 0, suspended = [] }){
+    this.sides = [sideOf(homeId, true, userSide === 0 ? suspended : []), sideOf(awayId, false, userSide === 1 ? suspended : [])];
     this.styles = [styleOf(homeId), styleOf(awayId)];
     this.stars = [starOf(homeId), starOf(awayId)];
     this.difficulty = 'normal';
