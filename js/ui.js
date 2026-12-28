@@ -686,7 +686,7 @@ export class Game {
         lgBtn.textContent = `العب ماتش الجولة ${lg.round} ضد ${opp.short}${derby ? ' (ديربي)' : ''}`;
         extra += ` عندك ماتش الجولة ${lg.round} ضد ${opp.name}${derby ? '، وديربي' : ''}.`;
         const dueLg = L.roundDueAt(lg, lg.round);
-        if (dueLg) extra += ` معاده ${L.endsText(dueLg)}، وفاضل ${L.timeLeftText(dueLg - now())}.`;
+        if (dueLg) extra += ` والجولة بتتقفل ${L.endsText(dueLg)}، يعني فاضل ${L.timeLeftText(dueLg - now())} تلعبه، وبعدها بيتحسب لوحده.`;
         if (lg.endsAt) extra += ` الموسم بينتهي بعد ${L.timeLeftText(lg.endsAt - now())}.`;
       } else {
         lgBtn.hidden = true;
@@ -843,7 +843,7 @@ export class Game {
         const opp = tie.home === this.S.clubId ? tie.away : tie.home;
         body.appendChild(el('p', 'card', `${cup.name} — ${cup.stage}. ماتشك مع ${CLUB_BY_ID[opp].name}.`));
         const dueCup = L.cupStageDue(cup);
-        if (dueCup) body.appendChild(el('p', null, `موعد ماتشك: ${L.endsText(dueCup)} — فاضل ${L.timeLeftText(dueCup - now())}. لو ما لعبتهوش، بيتحسب لوحده.`));
+        if (dueCup) body.appendChild(el('p', null, `دور الكأس بيتقفل ${L.endsText(dueCup)} — فاضل ${L.timeLeftText(dueCup - now())} تلعب، وبعدها بيتحسب لوحده.`));
         const stc = STYLE_TEXT[styleOf(opp)] || STYLE_TEXT.balanced;
         body.appendChild(el('p', null, `بيلعب ${stc.name}: ${stc.note}.`));
       }
@@ -864,7 +864,7 @@ export class Game {
         const home = CLUB_BY_ID[fx.home], away = CLUB_BY_ID[fx.away];
         body.appendChild(el('p', 'card', `الجولة ${league.round}: ${home.name} ضد ${away.name}.`));
         const dueFx = L.roundDueAt(league, league.round);
-        if (dueFx) body.appendChild(el('p', null, `موعد ماتشك: ${L.endsText(dueFx)} — فاضل ${L.timeLeftText(dueFx - now())}. لو ما لعبتهوش، بيتحسب لوحده.`));
+        if (dueFx) body.appendChild(el('p', null, `الجولة بتتقفل ${L.endsText(dueFx)} — فاضل ${L.timeLeftText(dueFx - now())} تلعب ماتشك، وبعدها بيتحسب لوحده.`));
         const oppId = fx.home === this.S.clubId ? fx.away : fx.home;
         const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
         body.appendChild(el('p', null, `الخصم ${CLUB_BY_ID[oppId].name} بيلعب ${st.name}: ${st.note}.`));
@@ -1393,7 +1393,7 @@ export class Game {
     if (fx){
       const opp = fx.home === INTL.EGYPT ? fx.away : fx.home;
       const due = INTL.intlDueAt(intl);
-      body.appendChild(el('p', 'card', `${intl.name}. ماتشك الجاي مع ${INTL.nationName(opp)}${due ? `، معاده ${L.endsText(due)} وفاضل ${L.timeLeftText(due - now())}` : ''}.`));
+      body.appendChild(el('p', 'card', `${intl.name}. ماتشك الجاي مع ${INTL.nationName(opp)}${due ? `، والنافذة بتتقفل ${L.endsText(due)} وفاضل ${L.timeLeftText(due - now())}` : ''}.`));
     }
     this.show('nation', { focus: true });
     const pairLine = pairs.length ? ` غريمان في فريق واحد: ${pairs[0].a.name} من ${pairs[0].clubA} و${pairs[0].b.name} من ${pairs[0].clubB}.` : '';
@@ -1412,7 +1412,7 @@ export class Game {
       const opp = fx.home === INTL.EGYPT ? fx.away : fx.home;
       const due = INTL.intlDueAt(intl);
       const start = INTL.intlStartAt(intl);
-      body.appendChild(el('p', 'card', `ماتشك الجاي مع ${INTL.nationName(opp)}${due ? ` — معاده ${L.endsText(due)}، وفاضل ${L.timeLeftText(due - now())}` : ''}.`));
+      body.appendChild(el('p', 'card', `ماتشك الجاي مع ${INTL.nationName(opp)}${due ? ` — والنافذة بتتقفل ${L.endsText(due)}، وفاضل ${L.timeLeftText(due - now())}` : ''}.`));
       if (start) body.appendChild(el('p', null, `النافذة بتفتح ${L.endsText(start)}، والماتش بيبدأ لوحده.`));
     } else {
       body.appendChild(el('p', 'card', 'مفيش ماتش ليك في البطولة دي دلوقتي. البطولة بتكمل لوحدها.'));
