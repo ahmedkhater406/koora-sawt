@@ -153,14 +153,14 @@ export function roundStartAt(league, round){
 
 export function cupStageStartAt(cup){
   if (!cup || !cup.startsAt) return null;
-  const stages = cup.format === 'four' ? 2 : 3;
+  const stages = cup.stages || (cup.format === 'four' || cup.format === 'fourB' ? 2 : (cup.format === 'two' || cup.format === 'twoB') ? 1 : 3);
   const ms = cup.stageMs || Math.floor((cup.endsAt - cup.startsAt) / stages);
   return cup.startsAt + (cup.stageIndex || 0) * ms;
 }
 
 export function cupStageDue(cup){
   if (!cup || !cup.startsAt || !cup.endsAt) return null;
-  const stages = cup.format === 'four' ? 2 : 3;
+  const stages = cup.stages || (cup.format === 'four' || cup.format === 'fourB' ? 2 : (cup.format === 'two' || cup.format === 'twoB') ? 1 : 3);
   const ms = cup.stageMs || Math.floor((cup.endsAt - cup.startsAt) / stages);
   return cup.startsAt + ((cup.stageIndex || 0) + 1) * ms;
 }
@@ -204,7 +204,11 @@ export const LEAGUE_EDITIONS = [
   { id: 'premier', name: 'دوري المكفوفين الممتاز', note: 'أقوى 8 أندية، وكل ماتش صعب', size: 8, hours: 5, pick: 'top' },
   { id: 'friendly', name: 'الدوري الودي الممتاز', note: 'كل الأندية الـ12، وموسم طويل', size: 12, hours: 6, pick: 'all' },
   { id: 'rising', name: 'دوري الصاعدين', note: '8 أندية من النص لتحت، فرصة للصعود', size: 8, hours: 5, pick: 'bottom' },
-  { id: 'elite', name: 'دوري النخبة', note: '6 أندية بس، وكل نقطة بتحسب', size: 6, hours: 4, pick: 'top' }
+  { id: 'elite', name: 'دوري النخبة', note: '6 أندية بس، وكل نقطة بتحسب', size: 6, hours: 4, pick: 'top' },
+  { id: 'pros', name: 'دوري المحترفين', note: '8 أندية من نص الجدول، كلهم على نفس المستوى', size: 8, hours: 5, pick: 'mid' },
+  { id: 'stars', name: 'دوري النجوم', note: 'أقوى 4 مع أضعف 4، ماتشات مش متوقعة', size: 8, hours: 5, pick: 'mixed' },
+  { id: 'cairo', name: 'دوري القاهرة الكبرى', note: 'أندية القاهرة والجيزة بس، ديربيات على طول', size: 8, hours: 4, pick: 'cairo' },
+  { id: 'second', name: 'دوري الدرجة التانية', note: '6 أندية من تحت، معركة صعود', size: 6, hours: 4, pick: 'bottom' }
 ];
 
 export function nextLeagueEdition(prev){
@@ -218,6 +222,9 @@ function editionField(ed, clubId){
   let ids;
   if (ed.pick === 'all') ids = byPower.slice();
   else if (ed.pick === 'bottom') ids = byPower.slice(-ed.size);
+  else if (ed.pick === 'mid'){ const start = Math.max(0, Math.floor((byPower.length - ed.size) / 2)); ids = byPower.slice(start, start + ed.size); }
+  else if (ed.pick === 'mixed') ids = [...byPower.slice(0, Math.ceil(ed.size / 2)), ...byPower.slice(-Math.floor(ed.size / 2))];
+  else if (ed.pick === 'cairo') ids = CLUBS.filter(c => c.city === 'القاهرة' || c.city === 'الجيزة').map(c => c.id).slice(0, ed.size);
   else ids = byPower.slice(0, ed.size);
   if (clubId && !ids.includes(clubId)) ids = [clubId, ...ids.slice(0, Math.max(0, ids.length - 1))];
   return ids;
@@ -244,12 +251,19 @@ export function newLeague(clubId, editionId){
 
 // بطولات الكأس بتتبدّل: نسخة بتلات أدوار ونسخة بدورين، عشان ما يبقاش نفس الشكل كل مرة
 export const CUP_FORMATS = {
-  eight: { id: 'eight', name: 'كأس النيل', size: 8, firstStage: 'ربع النهائي' },
-  four:  { id: 'four',  name: 'كأس الأبطال', size: 4, firstStage: 'نصف النهائي' }
+  eight: { id: 'eight', name: 'كأس النيل', size: 8, firstStage: 'ربع النهائي', note: '8 أندية وتلات أدوار' },
+  four:  { id: 'four',  name: 'كأس الأبطال', size: 4, firstStage: 'نصف النهائي', note: 'أقوى 4 أندية' },
+  two:   { id: 'two',   name: 'كأس السوبر المصري', size: 2, firstStage: 'النهائي', note: 'ماتش واحد ضد أقوى نادي' },
+  eightB:{ id: 'eightB',name: 'كأس الرابطة', size: 8, firstStage: 'دور الثمانية', note: '8 أندية، خروج مغلوب' },
+  fourB: { id: 'fourB', name: 'كأس الصداقة', size: 4, firstStage: 'دور الأربعة', note: '4 أندية، ماتشين ونهاية' },
+  twoB:  { id: 'twoB',  name: 'كأس التحدي', size: 2, firstStage: 'النهائي', note: 'ماتش واحد، الكل أو لا شيء' }
 };
 
+const CUP_CYCLE = ['eight', 'four', 'two', 'eightB', 'fourB', 'twoB'];
+
 export function nextCupFormat(cup){
-  return cup && cup.format === 'eight' ? 'four' : 'eight';
+  const i = cup && cup.format ? CUP_CYCLE.indexOf(cup.format) : -1;
+  return CUP_CYCLE[(i + 1) % CUP_CYCLE.length];
 }
 
 function shuffleIn(arr){
@@ -260,7 +274,12 @@ function shuffleIn(arr){
 export function newCup(clubId, formatId = 'eight'){
   const fmt = CUP_FORMATS[formatId] || CUP_FORMATS.eight;
   let others = CLUBS.map(c => c.id).filter(id => id !== clubId);
-  if (fmt.id === 'four'){
+  if (fmt.size === 2){
+    others = others.slice().sort((a, b) => {
+      const A = CLUB_BY_ID[a], B = CLUB_BY_ID[b];
+      return (B.att + B.mid + B.def) - (A.att + A.mid + A.def);
+    }).slice(0, 1);
+  } else if (fmt.id === 'four'){
     // كأس الأبطال: أقوى تلات أندية مع فريقك
     others = others.slice().sort((a, b) => {
       const A = CLUB_BY_ID[a], B = CLUB_BY_ID[b];
@@ -275,8 +294,9 @@ export function newCup(clubId, formatId = 'eight'){
     ties.push({ stage: fmt.firstStage, home: field[i], away: field[i + 1], hs: null, as: null, winner: null });
   }
   const now = Date.now();
-  const stages = fmt.size === 4 ? 2 : 3;
-  return { format: fmt.id, name: fmt.name, stage: fmt.firstStage, ties, done: false,
+  const stages = fmt.size === 8 ? 3 : fmt.size === 4 ? 2 : 1;
+  return { format: fmt.id, name: fmt.name, note: fmt.note || '', stage: fmt.firstStage, ties, done: false,
+    stages, semiName: fmt.size === 8 ? 'نصف النهائي' : 'النهائي',
     startsAt: now, endsAt: now + CUP_MS, stageIndex: 0, stageMs: Math.floor(CUP_MS / stages) };
 }
 
@@ -379,7 +399,7 @@ export function advanceCup(cup, clubId){
     cup.champion = winners[0];
     return cup;
   }
-  const nextStage = stage === 'ربع النهائي' ? 'نصف النهائي' : 'النهائي';
+  const nextStage = winners.length >= 4 ? (cup.semiName || 'نصف النهائي') : 'النهائي';
   const nextTies = [];
   for (let i = 0; i < winners.length; i += 2){
     nextTies.push({ stage: nextStage, home: winners[i], away: winners[i + 1], hs: null, as: null, winner: null });
