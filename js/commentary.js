@@ -500,6 +500,45 @@ export const C = {
     const pool = (positive ? good : bad)[id] || (positive ? good['talk-calm'] : bad['talk-calm']);
     return pickFresh('talkEff' + id + (positive ? 'p' : 'n'), pool);
   },
+  goalOfKind: (kind, scorer, minute, sh, sa) => {
+    const pools = {
+      header: [
+        `براسه! ${scorer} بيطير فوق المدافع ويحطها في الشبكة. الدقيقة ${minute}، والنتيجة ${sh} مقابل ${sa}.`,
+        `ضربة راس قاتلة من ${scorer}! الكورة في الزاوية، والحارس بيتفرج. ${sh} مقابل ${sa}.`
+      ],
+      freekick: [
+        `من الفاول مباشرة! ${scorer} بيلفها فوق الحيط ودخلت. ${sh} مقابل ${sa}.`,
+        `تسديدة حرة رهيبة من ${scorer}، والكورة في المقص. ${sh} مقابل ${sa}.`
+      ],
+      break: [
+        `في مرتدة قاتلة! ${scorer} بيجري لوحده وبيحطها. ${sh} مقابل ${sa}.`,
+        `مرتدة نموذجية، و${scorer} بيكملها في الشبكة. ${sh} مقابل ${sa}.`
+      ],
+      long: [
+        `من بعيد! ${scorer} ضربها صاروخ من برة المنطقة. ${sh} مقابل ${sa}.`,
+        `تسديدة من مسافة بعيدة من ${scorer}، والحارس ما شافهاش. ${sh} مقابل ${sa}.`
+      ]
+    };
+    const pool = pools[kind] || pools.break;
+    return pickFresh('goalKind' + kind, pool);
+  },
+  goalAgainstOfKind: (kind, scorer, team, minute, sh, sa) => {
+    const what = kind === 'header' ? 'براسه من العرضية' : kind === 'freekick' ? 'من الفاول مباشرة' : kind === 'long' ? 'بتسديدة من بعيد' : 'في مرتدة';
+    return pickFresh('goalAgainstKind' + kind, [
+      `${scorer} سجل ${what} لـ${team}. الدقيقة ${minute}، والنتيجة ${sh} مقابل ${sa}.`,
+      `هدف للخصم ${what}. ${scorer} بيسجل، والنتيجة ${sh} مقابل ${sa}.`
+    ]);
+  },
+  replay: (kind, scorer) => {
+    const pools = {
+      header: [`الإعادة بتوريك ${scorer} وهو طالع فوق الكل، والكورة بتلاقي راسه.`, `إعادة الهدف: ${scorer} سبق المدافع بخطوة، وده كل الفرق.`],
+      freekick: [`الإعادة: ${scorer} بيقيس الحيط بعينه ويلفها في الزاوية.`, `إعادة الهدف: كورة ${scorer} عدت من فوق الحيط ونزلت تحت العارضة.`],
+      break: [`الإعادة بتوريك المرتدة من أولها: ${scorer} جري 40 متر لوحده.`, `إعادة الهدف: ${scorer} استغل المساحة ورا الدفاع ومحدش لحقه.`],
+      long: [`الإعادة: ${scorer} بياخد خطوتين ويضرب من بعيد.`, `إعادة الهدف: التسديدة عدت من جنب إيد الحارس.`]
+    };
+    const pool = pools[kind] || [`الإعادة بتوريك الهدف من زاوية تانية.`];
+    return pickFresh('replay' + kind, pool);
+  },
   shootoutIntro: (home, away) => pickFresh('soIntro', [
     `النتيجة متعادلة، ومفيش وقت زيادة. ركلات الترجيح بين ${home} و${away}.`,
     `تعادل، والكأس محتاج فايز. يلا نروح للركلات الترجيح.`
