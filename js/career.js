@@ -163,6 +163,66 @@ export function applyTraining(S, id){
   return { ok: true, improved: picked.map(p => p.name), msg: `دربت ${opt.label}. ${names}.` };
 }
 
+// ---------- لياقة وتدريب فردي ----------
+export function ensurePlayers(S){
+  S.squad = S.squad || [];
+  for (const p of S.squad){
+    if (p.fitness == null) p.fitness = 100;
+    if (p.potential == null) p.potential = Math.min(95, (p.rating || 60) + (p.youth ? 12 : 4));
+    if (p.trainRound == null) p.trainRound = 0;
+    if (p.matches == null) p.matches = 0;
+  }
+  return S.squad;
+}
+
+// اللياقة بتأثر على التقييم الفعلي في الماتش
+export function effectiveRating(p){
+  const fit = p.fitness == null ? 100 : p.fitness;
+  return Math.max(35, Math.round((p.rating || 60) * (0.72 + 0.28 * (fit / 100))));
+}
+
+export function fitnessWord(f){
+  if (f >= 85) return 'جاهز';
+  if (f >= 65) return 'كويس';
+  if (f >= 45) return 'تعبان شوية';
+  return 'مرهق';
+}
+
+// بعد الماتش: الأساسيين بيتعبوا، والدكة بترتاح
+export function afterMatchFitness(S, xiNames){
+  ensurePlayers(S);
+  for (const p of S.squad){
+    if (xiNames.includes(p.name)){
+      p.fitness = Math.max(20, Math.round((p.fitness == null ? 100 : p.fitness) - (13 + Math.random() * 9)));
+      p.matches = (p.matches || 0) + 1;
+    } else {
+      p.fitness = Math.min(100, Math.round((p.fitness == null ? 100 : p.fitness) + 7));
+    }
+  }
+}
+
+// كل جولة بتعدّي: الكل بيرتاح شوية
+export function recoverRound(S, delta){
+  ensurePlayers(S);
+  const d = Math.max(0, delta || 0);
+  if (!d) return;
+  for (const p of S.squad) p.fitness = Math.min(100, Math.round((p.fitness == null ? 100 : p.fitness) + 7 * d));
+}
+
+// تدريب فردي: لاعب واحد كل جولة، بيرفع تقييمه لحد سقفه وبيرجّع جزء من لياقته
+export function trainPlayer(S, id){
+  ensurePlayers(S);
+  const round = S.league ? S.league.round : 1;
+  const p = S.squad.find(x => x.id === id);
+  if (!p) return { ok: false, msg: 'اللاعب مش في الفريق.' };
+  if (p.trainRound === round) return { ok: false, msg: `${p.name} اتدرب في الجولة دي خلاص.` };
+  if (p.rating >= p.potential) return { ok: false, msg: `${p.name} وصل لأقصى مستواه (${p.rating}).` };
+  p.rating = Math.min(p.potential, p.rating + 1);
+  p.fitness = Math.min(100, (p.fitness || 100) + 15);
+  p.trainRound = round;
+  return { ok: true, msg: `${p.name} اتدرب، تقييمه بقى ${p.rating} (سقفه ${p.potential})، ولياقته بقت ${Math.round(p.fitness)}.` };
+}
+
 // ---------- تقرير الفريق في دقيقة ----------
 export function teamReport(S){
   ensure(S);
@@ -177,6 +237,9 @@ export function teamReport(S){
   if (mine && pos) out.push(`في الدوري إنت في المركز ${pos} من ${table.length}، عندك ${mine.pts} نقطة من ${mine.p} ماتش. سجلت ${mine.gf} وجالك ${mine.ga}.`);
   const form = lg ? L.formFor(lg, S.clubId, 5) : [];
   if (form.length) out.push(`آخر ماتشاتك: ${L.formText(form)}.`);
+  ensurePlayers(S);
+  const tired = (S.squad || []).slice().sort((a, b) => (a.fitness || 100) - (b.fitness || 100)).slice(0, 3);
+  if (tired.length) out.push(`اللياقة: أقل لاعيبة جاهزية ${tired.map(p => `${p.name} ${Math.round(p.fitness || 100)}`).join('، و')}.`);
   const inj = injuredNames(S);
   out.push(inj.length ? `الإصابات: ${inj.map(n => `${n} ${injuryText(S, n)}`).join('، و')}.` : 'مفيش إصابات، كل اللاعيبة جاهزين.');
   const sus = suspendedNames(S);
