@@ -60,6 +60,7 @@ export class Match {
     this.captainId = null;
     this._captainDone = false;
     this._captainChecked = false;
+    this._lateDone = false;
     this.halfScore = [0, 0];
     this.halfShots = [0, 0];
     this._talkChecked = false;
@@ -243,6 +244,8 @@ export class Match {
 
     const coachBeat = this._managerBeat();
     if (coachBeat) return coachBeat;
+    const lateBeat = this._lateBeat();
+    if (lateBeat) return lateBeat;
 
     if (this.phase === 'second' && !this._captainDone && this.minute >= 76){
       const diff = this.score[this.userSide] - this.score[1 - this.userSide];
@@ -478,6 +481,7 @@ export class Match {
       if (isStar) line += ' نجم الفريق بيسجل.';
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
       beats.push({ line, sound: 'goal', soundArg: this._goalFlavor || '', tone: 'goal', pause: 350, ring: 1400 });
+      if (!isMine) beats.push({ sound: 'crowdQuiet' });
       beats.push({ line: C.replay(kindUse || 'open', this.nm(shooter)), pause: 500 });
       this._flip(opp, 0);
       return { beats, pending: null };
@@ -505,7 +509,7 @@ export class Match {
       this.pending = { type: 'defcorner', choices: C.defCornerChoices() };
       return { beats, pending: this.pending };
     }
-    beats.push({ line: C.wide(this.nm(shooter)), sound: 'gasp' });
+    beats.push({ line: C.wide(this.nm(shooter)), sound: 'ballOut' });
     this._flip(opp, 0);
     return { beats, pending: null };
   }
@@ -539,6 +543,7 @@ export class Match {
       return this._maybeCounter(beats);
     }
     this.stats.fouls[me]++;
+    beats.push({ sound: 'tackleHard' });
     beats.push({ line: C.foul(this.nm(defender), this.nm(attacker)), sound: 'whistle' });
     const cardRoll = rnd();
     if (cardRoll < 0.16){
@@ -564,6 +569,7 @@ export class Match {
       if (scored){
         this.score[opp]++;
         this.sides[opp].goals.push({ minute: this.minute, scorer: attacker.name });
+      if (opp !== this.userSide) beats.push({ sound: 'crowdQuiet' });
         this._log(`${this.minute}′ هدف عليك من بينالتي: ${attacker.name}`);
         beats.push({ line: `${this.nm(attacker)} سددها ودخلت. هدف للخصم من البينالتي.`, sound: 'goal', soundArg: 'pen', tone: 'goal' });
       } else {
@@ -588,6 +594,18 @@ export class Match {
   }
 
   // مدرب الخصم بيغيّر خطته على حسب النتيجة
+  _lateBeat(){
+    if (this._lateDone || this.phase !== 'second') return null;
+    const m = this.minute;
+    if (m < 78) return null;
+    const me = this.userSide, opp = 1 - me;
+    const diff = this.score[me] - this.score[opp];
+    if (diff === 0) return null;
+    this._lateDone = true;
+    const line = C.lateState(diff > 0, this.sides[me].club.short, this.sides[opp].club.short, m);
+    return { beats: [{ line, sound: 'drumBuild', soundArg: 8 }], pending: null };
+  }
+
   _captain(){
     const xi = this.sides[this.userSide].xi.filter(p => p.role !== 'GK');
     if (!xi.length) return this.sides[this.userSide].xi[0] || null;
