@@ -2,7 +2,8 @@
 // كل حاجة ليها وقت، وبتتقدّم لوحدها زي بطولات الأندية.
 import { CLUBS, CLUB_BY_ID, squadFor, startingEleven } from './data.js';
 import { NATIONS } from './nations.js';
-import { quickSim } from './match.js';
+import { detSim } from './deterministic.js';
+import { now } from './clock.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -100,11 +101,12 @@ export function newIntlFriendly(){
   const others = otherNations();
   const opp = others[Math.floor(Math.random() * others.length)];
   const userIsHome = Math.random() < 0.5;
-  const now = Date.now();
+  const t0 = now();
   return {
+    seed: Math.floor(Math.random() * 1000000000),
     kind: 'friendly', format: 'single', name: 'ماتش ودي دولي',
     fixtures: [{ round: 1, home: userIsHome ? EGYPT : opp, away: userIsHome ? opp : EGYPT, hs: null, as: null }],
-    totalRounds: 1, round: 1, startsAt: now, endsAt: now + INTL_KINDS.friendly.hours * HOUR,
+    totalRounds: 1, round: 1, startsAt: t0, endsAt: t0 + INTL_KINDS.friendly.hours * HOUR,
     roundMs: INTL_KINDS.friendly.hours * HOUR, done: false
   };
 }
@@ -133,12 +135,13 @@ export function newIntlQualifiers(){
   const rounds = roundRobin(field);
   const fixtures = [];
   rounds.forEach((rd, i) => rd.forEach(m => fixtures.push({ round: i + 1, home: m.home, away: m.away, hs: null, as: null })));
-  const now = Date.now();
+  const t0 = now();
   const ms = INTL_KINDS.qualifiers.hours * HOUR;
   return {
+    seed: Math.floor(Math.random() * 1000000000),
     kind: 'qualifiers', format: 'league', name: 'تصفيات كأس العالم',
     fixtures, totalRounds: rounds.length, round: 1, clubs: field,
-    startsAt: now, endsAt: now + ms, roundMs: Math.floor(ms / rounds.length), done: false
+    startsAt: t0, endsAt: t0 + ms, roundMs: Math.floor(ms / rounds.length), done: false
   };
 }
 
@@ -149,12 +152,13 @@ export function newIntlWorldCup(){
   for (let i = 0; i < field.length; i += 2){
     ties.push({ stage: 'دور الـ16', home: field[i], away: field[i + 1], hs: null, as: null, winner: null });
   }
-  const now = Date.now();
+  const t0 = now();
   const ms = INTL_KINDS.worldcup.hours * HOUR;
   return {
+    seed: Math.floor(Math.random() * 1000000000),
     kind: 'worldcup', format: 'knockout', name: 'كأس العالم',
     ties, stage: 'دور الـ16', stageIndex: 0, stages: 4,
-    startsAt: now, endsAt: now + ms, stageMs: Math.floor(ms / 4), done: false
+    startsAt: t0, endsAt: t0 + ms, stageMs: Math.floor(ms / 4), done: false
   };
 }
 
@@ -210,14 +214,15 @@ export function autoAdvanceIntl(intl){
   let guard = 0;
   while (!intl.done && guard++ < 20){
     const due = intlDueAt(intl);
-    if (!due || Date.now() < due) break;
+    if (!due || now() < due) break;
     if (intl.format === 'league'){
       const round = intl.round;
       let mine = null;
-      for (const f of intl.fixtures.filter(x => x.round === round)){
+      const roundFx = intl.fixtures.filter(x => x.round === round);
+      roundFx.forEach((f, i) => {
         if (f.home === EGYPT || f.away === EGYPT) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
-        if (f.hs === null){ const r = quickSim(f.home, f.away); f.hs = r.home; f.as = r.away; }
-      }
+        if (f.hs === null){ const r = detSim(intl.seed, round, i, f.home, f.away); f.hs = r.home; f.as = r.away; }
+      });
       if (mine && mine.hs === null){
         const f = intl.fixtures.find(x => x.round === round && x.home === mine.home && x.away === mine.away);
         mine.hs = f.hs; mine.as = f.as;
@@ -235,11 +240,12 @@ export function autoAdvanceIntl(intl){
     } else if (intl.format === 'knockout'){
       const stage = intl.stage;
       let mine = null;
-      for (const t of intl.ties.filter(x => x.stage === stage)){
+      const stageTies = intl.ties.filter(x => x.stage === stage);
+      stageTies.forEach((t, i) => {
         if (t.home === EGYPT || t.away === EGYPT) mine = { home: t.home, away: t.away, hs: t.hs, as: t.as, winner: null };
-        if (t.hs === null){ const r = quickSim(t.home, t.away); t.hs = r.home; t.as = r.away; }
+        if (t.hs === null){ const r = detSim(intl.seed, (intl.stageIndex || 0) + 1, i, t.home, t.away); t.hs = r.home; t.as = r.away; }
         if (!t.winner) t.winner = t.hs >= t.as ? t.home : t.away;
-      }
+      });
       if (mine){
         const t = intl.ties.find(x => x.stage === stage && x.home === mine.home && x.away === mine.away);
         mine.winner = t ? t.winner : null;
@@ -260,7 +266,7 @@ export function autoAdvanceIntl(intl){
       }
     } else {
       const f = intl.fixtures[0];
-      if (f && f.hs === null){ const r = quickSim(f.home, f.away); f.hs = r.home; f.as = r.away; }
+      if (f && f.hs === null){ const r = detSim(intl.seed, 1, 0, f.home, f.away); f.hs = r.home; f.as = r.away; }
       intl.done = true;
       news.push({ kind: 'friendlyEnd', fixture: f });
     }
