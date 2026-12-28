@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Deploy even if the live site already matches'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,7 +47,7 @@ jobs:
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare Pages
-        if: steps.check.outputs.changed == '1'
+        if: steps.check.outputs.changed == '1' || inputs.force
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -50,5 +55,5 @@ jobs:
           command: pages deploy dist --project-name koora --branch main --commit-dirty=true
 
       - name: Nothing to deploy
-        if: steps.check.outputs.changed != '1'
+        if: steps.check.outputs.changed != '1' && !inputs.force
         run: echo "Live site already matches the repository."
