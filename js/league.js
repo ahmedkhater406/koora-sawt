@@ -1,6 +1,8 @@
 // البطولات: الدوري والكأس، الجدول، والحفظ في المتصفح.
 import { CLUBS, CLUB_BY_ID, FOREIGN_CLUBS } from './data.js';
 import { quickSim } from './match.js';
+import { detSim } from './deterministic.js';
+import { now } from './clock.js';
 
 const KEY = 'koora-sawt-v1';
 
@@ -129,13 +131,14 @@ export function autoAdvanceLeague(league, clubId){
   let guard = 0;
   while (league && league.round <= league.totalRounds && guard++ < 80){
     const due = roundDueAt(league, league.round);
-    if (!due || Date.now() < due) break;
+    if (!due || now() < due) break;
     const fixtures = roundFixtures(league, league.round);
     let mine = null;
-    for (const f of fixtures){
+    for (let i = 0; i < fixtures.length; i++){
+      const f = fixtures[i];
       if (clubId && (f.home === clubId || f.away === clubId)) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
       if (f.hs === null){
-        const r = quickSim(f.home, f.away);
+        const r = detSim(league.seed, league.round, i, f.home, f.away);
         f.hs = r.home; f.as = r.away;
         if (mine && mine.hs === null){ mine.hs = f.hs; mine.as = f.as; }
       }
@@ -174,7 +177,7 @@ export function autoAdvanceCup(cup, clubId){
   let guard = 0;
   while (cup && !cup.done && guard++ < 8){
     const due = cupStageDue(cup);
-    if (!due || Date.now() < due) break;
+    if (!due || now() < due) break;
     const stage = cup.stage;
     const myTie = cup.ties.find(t => !t.winner && (t.home === clubId || t.away === clubId));
     advanceCup(cup, clubId);
@@ -185,14 +188,14 @@ export function autoAdvanceCup(cup, clubId){
 
 export function leagueOver(league){
   if (!league) return true;
-  return league.round > league.totalRounds || (league.endsAt && Date.now() > league.endsAt);
+  return league.round > league.totalRounds || (league.endsAt && now() > league.endsAt);
 }
 
 // خلص وقت الموسم: كمّل باقي الماتشات بالحساب
 export function finalizeLeague(league){
-  for (const f of league.fixtures){
-    if (f.hs === null){ const r = quickSim(f.home, f.away); f.hs = r.home; f.as = r.away; }
-  }
+  league.fixtures.forEach((f, i) => {
+    if (f.hs === null){ const r = detSim(league.seed, f.round, i, f.home, f.away); f.hs = r.home; f.as = r.away; }
+  });
   league.round = league.totalRounds + 1;
   return league;
 }
@@ -244,11 +247,12 @@ export function newLeague(clubId, editionId){
   [...first, ...second].forEach((rd, idx) => {
     rd.forEach(m => fixtures.push({ round: idx + 1, home: m.home, away: m.away, hs: null, as: null }));
   });
-  const now = Date.now();
+  const t0 = now();
   return {
+    seed: Math.floor(Math.random() * 1000000000),
     season: 1, round: 1, fixtures, totalRounds: first.length * 2,
     clubs: ids, editionId: ed.id, name: ed.name, note: ed.note,
-    startsAt: now, endsAt: now + (ed.hours || 5) * 60 * 60 * 1000,
+    startsAt: t0, endsAt: t0 + (ed.hours || 5) * 60 * 60 * 1000,
     roundMs: Math.floor(((ed.hours || 5) * 60 * 60 * 1000) / (first.length * 2))
   };
 }
@@ -306,11 +310,11 @@ export function newCup(clubId, formatId = 'eight'){
   for (let i = 0; i < field.length; i += 2){
     ties.push({ stage: fmt.firstStage, home: field[i], away: field[i + 1], hs: null, as: null, winner: null });
   }
-  const now = Date.now();
+  const t0 = now();
   const stages = fmt.size === 8 ? 3 : fmt.size === 4 ? 2 : 1;
-  return { format: fmt.id, name: fmt.name, note: fmt.note || '', stage: fmt.firstStage, ties, done: false,
+  return { seed: Math.floor(Math.random() * 1000000000), format: fmt.id, name: fmt.name, note: fmt.note || '', stage: fmt.firstStage, ties, done: false,
     stages, semiName: fmt.size === 8 ? 'نصف النهائي' : 'النهائي',
-    startsAt: now, endsAt: now + CUP_MS, stageIndex: 0, stageMs: Math.floor(CUP_MS / stages) };
+    startsAt: t0, endsAt: t0 + CUP_MS, stageIndex: 0, stageMs: Math.floor(CUP_MS / stages) };
 }
 
 export function roundFixtures(league, round){
@@ -330,12 +334,12 @@ export function recordResult(league, fixture, hs, as){
 // خلص الجولة: حاكي باقي الماتشات وكمّل
 export function finishRound(league, clubId){
   const fixtures = roundFixtures(league, league.round);
-  for (const f of fixtures){
+  fixtures.forEach((f, i) => {
     if (f.hs === null){
-      const r = quickSim(f.home, f.away);
+      const r = detSim(league.seed, league.round, i, f.home, f.away);
       f.hs = r.home; f.as = r.away;
     }
-  }
+  });
   league.round = Math.min(league.totalRounds, league.round + 1);
   return league;
 }
@@ -398,10 +402,12 @@ export function cupOpponent(cup, clubId){
 export function advanceCup(cup, clubId){
   const stage = cup.stage;
   // خلص باقي ماتشات نفس الدور
-  for (const t of cup.ties.filter(x => x.stage === stage)){
+  const stageTies = cup.ties.filter(x => x.stage === stage);
+  for (let i = 0; i < stageTies.length; i++){
+    const t = stageTies[i];
     if (t.winner) continue;
     if (t.hs === null){
-      const r = quickSim(t.home, t.away);
+      const r = detSim(cup.seed, (cup.stageIndex || 0) + 1, i, t.home, t.away);
       t.hs = r.home; t.as = r.away;
     }
     t.winner = t.hs >= t.as ? t.home : t.away;
