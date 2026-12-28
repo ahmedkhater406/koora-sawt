@@ -18,7 +18,10 @@ export function defaultState(){
     discipline: {},
     budget: 60000000,
     squad: null,
-    transfers: []
+    transfers: [],
+    badges: {},
+    wins: 0,
+    rewards: 0
   };
 }
 
