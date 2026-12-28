@@ -6,6 +6,7 @@ import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
+import { refFor, REF_STYLE_TEXT } from './refs.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -797,6 +798,12 @@ export class Game {
       }
     }
 
+    // حكم البطولة: واحد طول النسخة
+    const compObj = isCup ? this.S.cup : this.S.league;
+    if (compObj && compObj.name){
+      const r = refFor(`${compObj.name}:${compObj.startsAt}`);
+      body.appendChild(el('p', null, `حكم البطولة دي: ${r.name} (${REF_STYLE_TEXT[r.style] || 'متوازن'}) — ${r.note}.`));
+    }
     const cup = this.S.cup;
     const h = el('h3', null, isCup
       ? (cup && cup.name ? cup.name : 'كأس النيل')
