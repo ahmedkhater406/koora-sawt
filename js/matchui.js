@@ -3,6 +3,7 @@ import { CLUB_BY_ID, STYLE_TEXT, styleOf, starOf, isDerby } from './data.js';
 import { Match, Shootout } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
+import * as CAREER from './career.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -24,8 +25,9 @@ export function installMatchUI(Game){
         else if (rec.ban <= 0) rec.ban = 0;
       }
     }
+    const injured = CAREER.injuredNames(this.S);
     L.save(this.S);
-    this.M = new Match({ homeId, awayId, userSide, suspended, needsWinner: mode === 'cup' || mode === 'friendly', squad: this.S.squad });
+    this.M = new Match({ homeId, awayId, userSide, suspended: [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly', squad: this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
     this.fixture = fixture;
@@ -44,6 +46,13 @@ export function installMatchUI(Game){
     $('#match-actions').innerHTML = '';
     if (suspended.length){
       await this.narr.say(`النهاردة من غير ${suspended.join(' و')}: موقوف من الماتش اللي فات، والبدلاء بياخدوا مكانهم.`);
+    }
+    if (injured.length){
+      await this.narr.say(`وفي ${injured.length} مصابين مش هيلعبوا النهاردة: ${injured.map(n => `${n} ${CAREER.injuryText(this.S, n)}`).join('، و')}.`);
+    }
+    const unsettled = CAREER.unsettledNames(this.S);
+    if (unsettled.length){
+      await this.narr.say(`${unsettled.join(' و')} دماغه مش في الفريق ومستواه هينزل شوية النهاردة.`);
     }
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
@@ -101,6 +110,13 @@ export function installMatchUI(Game){
     this.sound.whistle();
     await this.narr.say('صافرة البداية!');
     this.loop();
+  };
+
+  Game.prototype.matchSquad = function(){
+    const sq = this.ensureSquad();
+    const un = CAREER.unsettledNames(this.S);
+    if (!un.length) return sq;
+    return sq.map(p => un.includes(p.name) ? { ...p, rating: Math.max(40, p.rating - 6) } : p);
   };
 
   Game.prototype.saveMatch = function(){
@@ -260,7 +276,13 @@ export function installMatchUI(Game){
     this.pending = null;
     if (id === 'continue'){ this.loop(); return; }
     if (id === 'back-to-match'){ this.afterOverlay(); return; }
+    const pend = this.pending;
     const r = this.M.choose(id);
+    if (pend && pend.type === 'injury' && this.S.clubId){
+      const n = CAREER.addInjury(this.S, pend.player, this.S.clubId, 1 + Math.round(Math.random()));
+      L.save(this.S);
+      this.narr.say(`${pend.player} اتصاب، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
+    }
     await this.playBeats(r.beats);
     this.updateScoreline();
     this.saveMatch();
@@ -480,6 +502,16 @@ export function installMatchUI(Game){
       rec.club = myClub;
       bannedNow.push(r.player);
     }
+    if (this.S.clubId && Math.random() < 0.18){
+      const outAlready = CAREER.injuredNames(this.S);
+      const pool = meSide.xi.filter(p => !outAlready.includes(p.name));
+      if (pool.length){
+        const hurt = pool[Math.floor(Math.random() * pool.length)];
+        const n = CAREER.addInjury(this.S, hurt.name, this.S.clubId, 1 + Math.round(Math.random() * 2));
+        L.save(this.S);
+        await this.narr.say(`${hurt.name} اتصاب في الماتش، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
+      }
+    }
     L.save(this.S);
     if (bannedNow.length){
       await this.narr.say(`${[...new Set(bannedNow)].join(' و')} كمل بالأصفر أو الأحمر، ومش هيلعب الماتش الجاي.`);
@@ -689,6 +721,11 @@ export function installMatchUI(Game){
       'من القائمة الرئيسية فيه زرارين على طول: «العب ماتش الجولة» و«العب ماتش الكأس»، ومكتوب فيهم الخصم. مش محتاج تدخل البطولة كل مرة.',
       'عايز تلعب من غير ما تختار كل قرار؟ من البطولة دوس «حاكي ماتش الجولة بسرعة» وهيحسبها لك.',
       'في الكأس، لو الماتش خلص بتعادل بعد الـ90، بيلعبوا شوطين إضافيين 15 دقيقة لكل واحد. لو حد كسب فيهم، الماتش بيخلص. ولو لسه متعادلين، بتروح لركلات الترجيح: إنت اللي بتسدد، وإنت كمان اللي بيختار ناحية الحارس لما الخصم يسدد. خمس ركلات لكل فريق، ولو اتعدلوا بتكمل ركلة بركلة.',
+      'من القائمة الرئيسية دوس «حالة الفريق كاملة» وهتسمع في حوالي دقيقة كل حاجة عن فريقك: مركزك في الدوري، آخر نتايجك، مين مصاب ومين موقوف، مين مش مرتاح، أقوى لاعيبتك، هدافينك، ميزانيتك، عقدك وصبر مجلس الإدارة، وماتشك الجاي ومعاده.',
+      'الإصابات بتحصل في الماتش وبعده، وكل إصابة ليها مدة بالجولات، والتعليق بيقولك مين خارج ومدة قد إيه. المصاب مابيلعبش لحد ما يرجع، والبدلاء بينزلوا مكانه. الإيقاف كمان بيتعلن قبل الماتش.',
+      'التدريب: من «التدريب» في القائمة تختار تدريب هجوم أو وسط أو دفاع، وكل تدريب بيرفع تقييم تلات لاعيبة من المركز بنقطة. التدريب متاح مرة كل جولة، وبكده فريقك بيتحسن على مدار الموسم.',
+      'أندية تانية بتطلب لاعيبتك: بعد الجولات بتوصلك عروض من أندية على لاعيبة عندك، والتعليق بيقولك العرض أول ما يوصل. من «عروض الأندية على لاعيبتك» تقبل البيع وتاخد الفلوس في الميزانية، أو ترفض. لو رفضت، اللاعب ممكن يزعل ومستواه ينزل شوية في الماتشين الجايين، والعرض بيقف لو ما رديتش في جولتين.',
+      'الكارير بيتحفظ على جهازك لوحده بعد كل ماتش وكل جولة. تقدر تقفل الصفحة أو تسيب الموبايل وترجع بعد يوم، وهتلاقي فريقك وموسمك وفلوسك زي ما هما. ومن «الكارير المحفوظ» تعرف آخر حفظ إمتى.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
     ];
     paras.forEach(t => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); });
