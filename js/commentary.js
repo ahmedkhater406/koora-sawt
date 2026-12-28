@@ -322,6 +322,24 @@ export const C = {
     { id: 'fk-cross', label: 'اعرض في المنطقة' },
     { id: 'fk-short', label: 'مرر قصير وكمّل' }
   ],
+  cupSemiIntro: (myShort, rivalShort) => pickFresh('cupSemi', [
+    `نصف نهائي الكأس. ${myShort} و${rivalShort}، والفايز يروح النهائي.`,
+    `دور قبل النهائي: ${myShort} ضد ${rivalShort}. خطوة واحدة وتبقى في النهائي.`
+  ]),
+  cupFinalIntro: (stadium, myShort, rivalShort) => pickFresh('cupFinal', [
+    `النهائي! ${stadium}، والكاس قدامك. ${myShort} ضد ${rivalShort}.`,
+    `ماتش النهائي في ${stadium}. ${myShort} و${rivalShort}، ومحدش فيهم جه النهاردة يخسر.`,
+    `نهائي كأس النيل في ${stadium}. جمهور الفريقين مالي المدرجات، والكاس على الطاولة.`
+  ]),
+  cupCeremonyWin: (clubShort, coach) => pickFresh('cupCerWin', [
+    `الكاس في إيد ${clubShort}! ${coach} دخل الملعب، واللاعيبة شايلين الكاس، والجمهور مش ساكت.`,
+    `صافرة النهاية، والكاس لـ${clubShort}. ${coach} بيعيط من الفرحة، والملعب كله بيغني.`,
+    `${clubShort} أبطال كأس النيل! ${coach} رفع الكاس، والجمهور نزل الملعب.`
+  ]),
+  cupCeremonyLose: (clubShort, rivalShort) => pickFresh('cupCerLose', [
+    `الكاس راح لـ${rivalShort}. لاعيبة ${clubShort} قاعدين على الأرض، بس الجمهور بيصفق لهم.`,
+    `${rivalShort} رفعوا الكاس. خسارة نهائي صعبة، بس الفريق وصل لآخر خطوة.`
+  ]),
   derbyIntro: (myShort, rivalShort) => pickFresh('derbyIntro', [
     `ديربي! ${myShort} ضد ${rivalShort}. المدرجات مليانة، والجمهور مش هيسامح حد.`,
     `ماتش الغريم. ${myShort} و${rivalShort}. النهاردة مفيش أعذار، والجمهور عايز الفوز بس.`,
