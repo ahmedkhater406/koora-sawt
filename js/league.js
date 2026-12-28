@@ -23,7 +23,14 @@ export function defaultState(){
     career: { status: 'free', clubId: null, seasonsAtClub: 0, contractSeasons: 0, patience: 3, offer: null },
     badges: {},
     wins: 0,
-    rewards: 0
+    rewards: 0,
+    scorers: {},
+    injuries: {},
+    unsettled: {},
+    bids: [],
+    training: { lastRound: 0, sessions: 0 },
+    roundsSeen: 1,
+    savedAt: null
   };
 }
 
@@ -44,7 +51,10 @@ export function load(){
 }
 
 export function save(state){
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){}
+  try {
+    state.savedAt = Date.now();
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch(e){}
 }
 
 export function reset(){
