@@ -255,6 +255,8 @@ export class Game {
         const played = league.fixtures.some(f => f.hs !== null);
         const pos = L.tableFor(league).findIndex(r => r.id === this.S.clubId) + 1;
         const objText = objectiveFor(this.S.clubId).text;
+        const susp = Object.keys(this.S.discipline || {}).filter(n => (this.S.discipline[n].ban || 0) > 0);
+        if (susp.length) body.appendChild(el('p', null, `موقوف للماتش الجاي: ${susp.join('، ')}.`));
         if (isDerby(fx.home, fx.away)){
           const rivalId = fx.home === this.S.clubId ? fx.away : fx.home;
           body.appendChild(el('p', 'card', `ديربي! ماتشك الجاي ضد غريمك ${CLUB_BY_ID[rivalId].name}. ماتش مش زي أي ماتش.`));
