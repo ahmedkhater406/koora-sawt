@@ -8,6 +8,7 @@ import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
+import * as SERVER from './server.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -493,6 +494,7 @@ export function installMatchUI(Game){
     await this.narr.say(line);
     if (counted) await this.narr.say('الماتش اتسجل في البطولة ومش هيتعاد.');
     this.renderHome();
+    try { this.pushAllResults(); SERVER.saveCareer(this.S); } catch(e){}
   };
 
   Game.prototype.finishMatch = async function(){
@@ -667,6 +669,7 @@ export function installMatchUI(Game){
       try { this.sound.rewardJingle(); } catch(e){}
       await this.narr.say(`خلصت تحدي النهاردة: ${daily.text}! وخدت ${EXTRAS.moneyText(daily.reward)}.`);
     }
+    try { this.pushAllResults(); SERVER.saveCareer(this.S); } catch(e){}
     if (this.mode === 'intl'){
       const intlLines = this.catchUpIntl();
       for (const l of intlLines) await this.narr.say(l);
