@@ -3,6 +3,7 @@ import { Sound } from './audio.js';
 import { Narrator } from './speak.js';
 import { Game } from './ui.js';
 import { installMatchUI } from './matchui.js';
+import { syncTime } from './clock.js';
 
 installMatchUI(Game);
 
@@ -33,11 +34,18 @@ function announceFallback(text){
   } catch(e){}
 }
 
-try {
-  game.boot();
-  window.__kooraReady = true;
-} catch (err) {
-  window.__kooraError = String(err && err.message || err);
-  announceFallback('حصلت مشكلة في تشغيل كورة صوت. جرّب تحدّث الصفحة. لو المشكلة كملت، قول لي.');
-  try { console.error(err); } catch(e){}
+async function start(){
+  // وقت السيرفر الأول، عشان البطولات تمشي بوقت واحد مهما كانت ساعة الجهاز
+  try {
+    await Promise.race([syncTime(), new Promise(r => setTimeout(r, 1500))]);
+  } catch(e){}
+  try {
+    game.boot();
+    window.__kooraReady = true;
+  } catch (err) {
+    window.__kooraError = String(err && err.message || err);
+    announceFallback('حصلت مشكلة في تشغيل كورة صوت. جرّب تحدّث الصفحة. لو المشكلة كملت، قول لي.');
+    try { console.error(err); } catch(e){}
+  }
 }
+start();
