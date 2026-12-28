@@ -1,0 +1,221 @@
+// المسيرة: الإصابات، الإيقاف، عروض الأندية التانية، التدريب، وحالة الفريق.
+// كل الدوال هنا بتشتغل على S وبترجّع كلام جاهز يتقرا بالصوت.
+import { CLUBS, CLUB_BY_ID, objectiveFor } from './data.js';
+import * as L from './league.js';
+
+export function ensure(S){
+  S.injuries = S.injuries || {};
+  S.unsettled = S.unsettled || {};
+  S.bids = S.bids || [];
+  S.training = S.training || { lastRound: 0, sessions: 0 };
+  S.scorers = S.scorers || {};
+  S.discipline = S.discipline || {};
+  if (S.roundsSeen == null) S.roundsSeen = S.league ? S.league.round : 1;
+  return S;
+}
+
+export function priceOf(p){
+  return Math.max(2000000, Math.round((p.rating - 50) * 2000000 / 100000) * 100000);
+}
+
+export function moneyText(n){
+  const m = n / 1000000;
+  return (Math.round(m * 10) / 10) + ' مليون جنيه';
+}
+
+export function injuredNames(S){
+  ensure(S);
+  return Object.keys(S.injuries).filter(n => (S.injuries[n].roundsLeft || 0) > 0);
+}
+
+export function suspendedNames(S){
+  ensure(S);
+  const club = S.clubId;
+  return Object.keys(S.discipline).filter(n => {
+    const r = S.discipline[n];
+    return r && (r.ban || 0) > 0 && (!r.club || r.club === club);
+  });
+}
+
+export function unsettledNames(S){
+  ensure(S);
+  return Object.keys(S.unsettled).filter(n => (S.unsettled[n] || 0) > 0);
+}
+
+export function injuryText(S, name){
+  const r = S.injuries[name];
+  if (!r) return '';
+  const n = r.roundsLeft;
+  return n === 1 ? 'مصاب ومش هيلعب الماتش الجاي' : `مصاب وهيفضل برا ${n} جولات`;
+}
+
+export function addInjury(S, name, clubId, rounds){
+  ensure(S);
+  const n = Math.max(1, Math.round(rounds || (1 + Math.random() * 2)));
+  S.injuries[name] = { roundsLeft: n, club: clubId };
+  return n;
+}
+
+// كل جولة بتعدّي: الإصابة بتخف، القلق بيخف، والعروض بتنتهي
+export function syncRounds(S){
+  ensure(S);
+  const round = S.league ? S.league.round : S.roundsSeen;
+  if (round < S.roundsSeen){ S.roundsSeen = round; return { delta: 0, healed: [], expired: [] }; }
+  const delta = round - S.roundsSeen;
+  if (!delta) return { delta: 0, healed: [], expired: [] };
+  S.roundsSeen = round;
+  const healed = [];
+  for (const n of Object.keys(S.injuries)){
+    S.injuries[n].roundsLeft = (S.injuries[n].roundsLeft || 0) - delta;
+    if (S.injuries[n].roundsLeft <= 0){ delete S.injuries[n]; healed.push(n); }
+  }
+  for (const n of Object.keys(S.unsettled)){
+    S.unsettled[n] = (S.unsettled[n] || 0) - delta;
+    if (S.unsettled[n] <= 0) delete S.unsettled[n];
+  }
+  const expired = [];
+  S.bids = S.bids.filter(b => {
+    if ((b.expiresRound || 0) <= round){ expired.push(b); return false; }
+    return true;
+  });
+  return { delta, healed, expired };
+}
+
+// نادي من الأندية التانية بيطلب لاعب من عندك
+export function maybeBid(S, squad, clubId){
+  ensure(S);
+  if (!squad || squad.length <= 11) return null;
+  if (S.bids.length >= 2) return null;
+  if (Math.random() > 0.5) return null;
+  const pool = squad.filter(p => !S.bids.some(b => b.playerName === p.name));
+  if (!pool.length) return null;
+  pool.sort((a, b) => b.rating - a.rating);
+  const p = pool[Math.floor(Math.random() * Math.min(4, pool.length))];
+  const others = CLUBS.filter(c => c.id !== clubId);
+  const from = others[Math.floor(Math.random() * others.length)];
+  const price = Math.round(priceOf(p) * (0.8 + Math.random() * 0.7) / 100000) * 100000;
+  const bid = {
+    id: 'bid-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    playerName: p.name, playerId: p.id, fromClub: from.id, price,
+    expiresRound: (S.league ? S.league.round : 1) + 2
+  };
+  S.bids.push(bid);
+  return bid;
+}
+
+export function bidLine(S, bid){
+  const c = CLUB_BY_ID[bid.fromClub];
+  return `عرض من ${c ? c.name : bid.fromClub} على ${bid.playerName} بـ${moneyText(bid.price)}`;
+}
+
+export function acceptBid(S, bid){
+  ensure(S);
+  const idx = S.squad.findIndex(p => p.name === bid.playerName);
+  if (idx < 0) return { ok: false, msg: 'اللاعب مش في فريقك.' };
+  if (S.squad.length <= 11) return { ok: false, msg: 'مينفعش تبيع وانت أقل من 11 لاعب.' };
+  S.squad.splice(idx, 1);
+  S.budget = (S.budget || 0) + bid.price;
+  S.transfers = S.transfers || [];
+  S.transfers.push({ in: null, out: bid.playerName, price: bid.price, when: Date.now() });
+  S.bids = S.bids.filter(b => b.id !== bid.id);
+  const c = CLUB_BY_ID[bid.fromClub];
+  return { ok: true, msg: `بعت ${bid.playerName} لـ${c ? c.name : bid.fromClub} بـ${moneyText(bid.price)}. الميزانية بقت ${moneyText(S.budget)}.` };
+}
+
+export function rejectBid(S, bid){
+  ensure(S);
+  S.bids = S.bids.filter(b => b.id !== bid.id);
+  const c = CLUB_BY_ID[bid.fromClub];
+  const angry = Math.random() < 0.5;
+  if (angry){
+    S.unsettled[bid.playerName] = 2;
+    return { ok: true, unsettled: true, msg: `رفضت عرض ${c ? c.name : bid.fromClub}. ${bid.playerName} زعلان إنه ما راحش، ومستواه هينزل شوية في الماتشين الجايين.` };
+  }
+  return { ok: true, unsettled: false, msg: `رفضت عرض ${c ? c.name : bid.fromClub}، و${bid.playerName} مرتاح إنه فضل معاك.` };
+}
+
+// ---------- التدريب ----------
+export const TRAINING = [
+  { id: 'att', label: 'تدريب الهجوم', roles: ['ATT'], note: 'بيسنّد المهاجمين على التسديد والحركة' },
+  { id: 'mid', label: 'تدريب الوسط', roles: ['MID'], note: 'بيمسّك الكورة وبيوصّل أحسن' },
+  { id: 'def', label: 'تدريب الدفاع', roles: ['DEF', 'GK'], note: 'بيقفل ورا وبيقلل الأهداف' }
+];
+
+export function trainingReady(S){
+  ensure(S);
+  const round = S.league ? S.league.round : 1;
+  return S.training.lastRound !== round;
+}
+
+export function applyTraining(S, id){
+  ensure(S);
+  const opt = TRAINING.find(t => t.id === id);
+  if (!opt) return { ok: false, msg: 'مفيش تدريب بالاسم ده.' };
+  if (!trainingReady(S)) return { ok: false, msg: 'دربت الفريق في الجولة دي خلاص. التدريب الجاي بعد الجولة اللي بعدها.' };
+  const pool = (S.squad || []).filter(p => opt.roles.includes(p.role) && p.rating < 95);
+  pool.sort((a, b) => b.rating - a.rating);
+  const picked = pool.slice(0, 3);
+  if (!picked.length) return { ok: false, msg: 'كل لاعيبة المركز ده وصلوا لأعلى مستوى.' };
+  picked.forEach(p => { p.rating = Math.min(95, p.rating + 1); });
+  S.training.lastRound = S.league ? S.league.round : 1;
+  S.training.sessions = (S.training.sessions || 0) + 1;
+  const names = picked.map(p => `${p.name} بقى ${p.rating}`).join('، و');
+  return { ok: true, improved: picked.map(p => p.name), msg: `دربت ${opt.label}. ${names}.` };
+}
+
+// ---------- تقرير الفريق في دقيقة ----------
+export function teamReport(S){
+  ensure(S);
+  const out = [];
+  const club = CLUB_BY_ID[S.clubId];
+  const lg = S.league;
+  if (!club) return ['لسه ما اخترتش فريق.'];
+  const table = lg ? L.tableFor(lg) : [];
+  const pos = table.findIndex(r => r.id === S.clubId) + 1;
+  const mine = table.find(r => r.id === S.clubId);
+  out.push(`حالة فريقك: ${club.name}، ${club.nick}.`);
+  if (mine && pos) out.push(`في الدوري إنت في المركز ${pos} من ${table.length}، عندك ${mine.pts} نقطة من ${mine.p} ماتش. سجلت ${mine.gf} وجالك ${mine.ga}.`);
+  const form = lg ? L.formFor(lg, S.clubId, 5) : [];
+  if (form.length) out.push(`آخر ماتشاتك: ${L.formText(form)}.`);
+  const inj = injuredNames(S);
+  out.push(inj.length ? `الإصابات: ${inj.map(n => `${n} ${injuryText(S, n)}`).join('، و')}.` : 'مفيش إصابات، كل اللاعيبة جاهزين.');
+  const sus = suspendedNames(S);
+  out.push(sus.length ? `الإيقاف: ${sus.join('، و')} موقوف ومش هيلعب الماتش الجاي.` : 'مفيش موقوفين.');
+  const un = unsettledNames(S);
+  if (un.length) out.push(`مش مرتاحين وممكن يلعبوا أقل من مستواهم: ${un.join('، و')}.`);
+  const sq = (S.squad || []).slice().sort((a, b) => b.rating - a.rating);
+  if (sq.length) out.push(`أقوى لاعيبتك: ${sq.slice(0, 3).map(p => `${p.name} ${p.rating}`).join('، و')}. وأضعف واحد ${sq[sq.length - 1].name} بـ${sq[sq.length - 1].rating}.`);
+  const sc = S.scorers || {};
+  const mineScorers = Object.keys(sc).filter(n => (sq || []).some(p => p.name === n)).sort((a, b) => sc[b].goals - sc[a].goals);
+  if (mineScorers.length){
+    const top = mineScorers.slice(0, 3).map(n => `${n} ${sc[n].goals}`).join('، و');
+    out.push(`هدافينك: ${top}.`);
+  } else out.push('لسه مفيش هدافين من فريقك.');
+  out.push(`الميزانية: ${moneyText(S.budget || 0)}. كسبت من الجوايز ${moneyText(S.rewards || 0)}.`);
+  const car = S.career || {};
+  if (car.status === 'manager'){
+    out.push(`عقدك: ${car.contractSeasons || 0} مواسم فاضلة، وصبر مجلس الإدارة ${car.patience || 0} من 3. هدف النادي: ${objectiveFor(S.clubId).text}.`);
+    if ((car.contractSeasons || 0) <= 1) out.push('عقدك قرب يخلص، فخد بالك من موقفك مع المجلس.');
+  }
+  if (lg){
+    const fx = lg.round <= lg.totalRounds ? L.userFixture(lg, S.clubId) : null;
+    if (fx){
+      const oppId = fx.home === S.clubId ? fx.away : fx.home;
+      const due = L.roundDueAt(lg, lg.round);
+      out.push(`ماتشك الجاي في الجولة ${lg.round} ضد ${CLUB_BY_ID[oppId].name}${due ? `، معاده ${L.endsText(due)} وفاضل ${L.timeLeftText(due - Date.now())}` : ''}.`);
+    }
+  }
+  const cup = S.cup;
+  if (cup && !cup.done){
+    const tie = L.cupOpponent(cup, S.clubId);
+    if (tie){
+      const oppId = tie.home === S.clubId ? tie.away : tie.home;
+      const due = L.cupStageDue(cup);
+      out.push(`وفي ${cup.name} ماتش ${cup.stage} ضد ${CLUB_BY_ID[oppId].name}${due ? `، وفاضل ${L.timeLeftText(due - Date.now())}` : ''}.`);
+    }
+  }
+  out.push(trainingReady(S) ? 'التدريب متاح دلوقتي، تقدر تحسّن مجموعة من اللاعيبة.' : 'دربت الفريق في الجولة دي، والتدريب الجاي بعد الجولة اللي بعدها.');
+  if (S.bids && S.bids.length) out.push(`عندك ${S.bids.length} عروض من أندية تانية على لاعيبتك، مستنية ردك.`);
+  out.push(S.savedAt ? `الكارير محفوظ على جهازك، آخر حفظ ${L.endsText(S.savedAt)}.` : 'الكارير بيتحفظ لوحده بعد كل خطوة.');
+  return out;
+}
