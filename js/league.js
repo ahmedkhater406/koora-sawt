@@ -80,6 +80,58 @@ export function endsText(endsAt){
   } catch(e){ return ''; }
 }
 
+// مواعيد الجولات: كل جولة ليها معاد، ولو عدّى بتتحسب لوحدها
+export function roundDueAt(league, round){
+  if (!league || !league.startsAt || !league.endsAt) return null;
+  const ms = league.roundMs || Math.floor((league.endsAt - league.startsAt) / Math.max(1, league.totalRounds));
+  return league.startsAt + round * ms;
+}
+
+export function autoAdvanceLeague(league, clubId){
+  const out = [];
+  let guard = 0;
+  while (league && league.round <= league.totalRounds && guard++ < 80){
+    const due = roundDueAt(league, league.round);
+    if (!due || Date.now() < due) break;
+    const fixtures = roundFixtures(league, league.round);
+    let mine = null;
+    for (const f of fixtures){
+      if (clubId && (f.home === clubId || f.away === clubId)) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
+      if (f.hs === null){
+        const r = quickSim(f.home, f.away);
+        f.hs = r.home; f.as = r.away;
+        if (mine && mine.hs === null){ mine.hs = f.hs; mine.as = f.as; }
+      }
+    }
+    const t = tableFor(league);
+    const pos = t.findIndex(r => r.id === clubId) + 1;
+    out.push({ round: league.round, mine, pos });
+    league.round++;
+  }
+  return out;
+}
+
+export function cupStageDue(cup){
+  if (!cup || !cup.startsAt || !cup.endsAt) return null;
+  const stages = cup.format === 'four' ? 2 : 3;
+  const ms = cup.stageMs || Math.floor((cup.endsAt - cup.startsAt) / stages);
+  return cup.startsAt + ((cup.stageIndex || 0) + 1) * ms;
+}
+
+export function autoAdvanceCup(cup, clubId){
+  const out = [];
+  let guard = 0;
+  while (cup && !cup.done && guard++ < 8){
+    const due = cupStageDue(cup);
+    if (!due || Date.now() < due) break;
+    const stage = cup.stage;
+    const myTie = cup.ties.find(t => !t.winner && (t.home === clubId || t.away === clubId));
+    advanceCup(cup, clubId);
+    out.push({ stage, mine: myTie ? { home: myTie.home, away: myTie.away, hs: myTie.hs, as: myTie.as, winner: myTie.winner } : null });
+  }
+  return out;
+}
+
 export function leagueOver(league){
   if (!league) return true;
   return league.round > league.totalRounds || (league.endsAt && Date.now() > league.endsAt);
@@ -138,7 +190,8 @@ export function newLeague(clubId, editionId){
   return {
     season: 1, round: 1, fixtures, totalRounds: first.length * 2,
     clubs: ids, editionId: ed.id, name: ed.name, note: ed.note,
-    startsAt: now, endsAt: now + (ed.days || 7) * 24 * 60 * 60 * 1000
+    startsAt: now, endsAt: now + (ed.days || 7) * 24 * 60 * 60 * 1000,
+    roundMs: Math.floor(((ed.days || 7) * 24 * 60 * 60 * 1000) / (first.length * 2))
   };
 }
 
@@ -175,7 +228,9 @@ export function newCup(clubId, formatId = 'eight'){
     ties.push({ stage: fmt.firstStage, home: field[i], away: field[i + 1], hs: null, as: null, winner: null });
   }
   const now = Date.now();
-  return { format: fmt.id, name: fmt.name, stage: fmt.firstStage, ties, done: false, startsAt: now, endsAt: now + CUP_MS };
+  const stages = fmt.size === 4 ? 2 : 3;
+  return { format: fmt.id, name: fmt.name, stage: fmt.firstStage, ties, done: false,
+    startsAt: now, endsAt: now + CUP_MS, stageIndex: 0, stageMs: Math.floor(CUP_MS / stages) };
 }
 
 export function roundFixtures(league, round){
@@ -284,6 +339,7 @@ export function advanceCup(cup, clubId){
   }
   cup.ties = cup.ties.concat(nextTies);
   cup.stage = nextStage;
+  cup.stageIndex = (cup.stageIndex || 0) + 1;
   return cup;
 }
 
