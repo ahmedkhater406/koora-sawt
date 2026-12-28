@@ -279,6 +279,33 @@ export class Sound {
     }
   }
 
+  winStinger(){
+    if (!this.ctx) return;
+    this.crowdSwell(0.5, 4);
+    this.horn();
+    this.drum(10, 0.14);
+    [523, 659, 784, 1046].forEach((f, i) => {
+      this._tone({ freq: f, dur: 0.28, type: 'triangle', gain: 0.16, delay: i * 0.13 });
+    });
+    this._tone({ freq: 1046, dur: 0.5, type: 'sine', gain: 0.12, delay: 0.6 });
+  }
+
+  drawStinger(){
+    this._tone({ freq: 440, dur: 0.22, type: 'triangle', gain: 0.12 });
+    this._tone({ freq: 415, dur: 0.3, type: 'triangle', gain: 0.1, delay: 0.24 });
+  }
+
+  lossStinger(){
+    this._tone({ freq: 300, slideTo: 180, dur: 0.5, type: 'sine', gain: 0.14 });
+    this._tone({ freq: 220, slideTo: 140, dur: 0.6, type: 'sine', gain: 0.1, delay: 0.3 });
+  }
+
+  rewardJingle(){
+    [784, 988, 1318].forEach((f, i) => {
+      this._tone({ freq: f, dur: 0.16, type: 'triangle', gain: 0.14, delay: i * 0.1 });
+    });
+  }
+
   knock(){
     this._noiseBurst({ dur: 0.09, type: 'lowpass', freq: 300, gain: 0.35 });
     this._tone({ freq: 120, slideTo: 80, dur: 0.12, gain: 0.22 });
