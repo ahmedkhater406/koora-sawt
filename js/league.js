@@ -15,7 +15,10 @@ export function defaultState(){
     league: null,
     cup: null,
     history: [],
-    discipline: {}
+    discipline: {},
+    budget: 60000000,
+    squad: null,
+    transfers: []
   };
 }
 
