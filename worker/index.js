@@ -48,7 +48,7 @@ async function advance(env, compId){
     for (const f of list){
       const r = detSim(comp.seed, round, f.idx, f.home, f.away);
       // مش بنكتب فوق نتيجة اتسجلت قبل كده (مفيش احتساب مرتين)
-      await db.prepare('INSERT OR IGNORE INTO fixtures (comp_id, round, idx, home, away, hs, "as", by_player) VALUES (?,?,?,?,?,?,?,0)')
+      await db.prepare('INSERT INTO fixtures (comp_id, round, idx, home, away, hs, "as", by_player) VALUES (?,?,?,?,?,?,?,0) ON CONFLICT(comp_id, round, idx) DO UPDATE SET hs = excluded.hs, "as" = excluded."as" WHERE fixtures.by_player = 0')
         .bind(compId, round, f.idx, f.home, f.away, r.home, r.away).run();
     }
     round++;
