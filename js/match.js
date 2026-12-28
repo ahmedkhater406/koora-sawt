@@ -56,6 +56,10 @@ export class Match {
     this.goalCount = {};
     this.talk = null;
     this.talkId = null;
+    this.captain = null;
+    this.captainId = null;
+    this._captainDone = false;
+    this._captainChecked = false;
     this.halfScore = [0, 0];
     this.halfShots = [0, 0];
     this._talkChecked = false;
@@ -81,6 +85,11 @@ export class Match {
     // خطة الاستراحة بتأثر على الشوط التاني بس
     if (this.talk && side === this.userSide && this.minute >= 45){
       base += this.talk[part] || 0;
+    }
+    // قرار الكابتن في آخر ربع ساعة
+    if (this.captain && this.minute >= 76){
+      if (side === this.userSide) base += this.captain[part] || 0;
+      else base += this.captain.opp || 0;
     }
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
     const fatigue = 0.78 + 0.22 * (avgStam / 100);
@@ -235,6 +244,22 @@ export class Match {
     const coachBeat = this._managerBeat();
     if (coachBeat) return coachBeat;
 
+    if (this.phase === 'second' && !this._captainDone && this.minute >= 76){
+      const diff = this.score[this.userSide] - this.score[1 - this.userSide];
+      if (Math.abs(diff) === 1){
+        this._captainDone = true;
+        const cap = this._captain();
+        this.pending = { type: 'captain', player: cap ? cap.name : '', choices: C.captainChoices(diff > 0) };
+        return { beats: [{ who: 'captain', line: C.captainIntro(cap ? cap.name : 'الكابتن', diff > 0), pause: 200 }], pending: this.pending };
+      }
+    }
+    if (this.phase === 'second' && this.captainId && !this._captainChecked && this.minute >= 88){
+      this._captainChecked = true;
+      const me = this.userSide;
+      const diff = this.score[me] - this.score[1 - me];
+      const ok = this.captainId === 'cap-allin' ? diff >= 0 : diff > 0;
+      return { beats: [{ who: 'captain', line: C.captainEffect(this.captainId, ok) }], pending: null };
+    }
     if (this.phase === 'second' && this.talkId && !this._talkChecked && this.minute >= 58){
       this._talkChecked = true;
       return { beats: [{ line: C.talkEffect(this.talkId, this._talkPositive()), who: 'coach' }], pending: null };
@@ -305,6 +330,7 @@ export class Match {
     if (pend.type === 'attack') return this._attack(actionId);
     if (pend.type === 'defend') return this._defend(actionId);
     if (pend.type === 'talk') return this._talk(actionId);
+    if (pend.type === 'captain') return this._captainCall(actionId);
     if (pend.type === 'penalty') return this._penalty(actionId);
     if (pend.type === 'freekick') return this._freeKick(actionId);
     if (pend.type === 'corner') return this._corner(actionId);
@@ -557,6 +583,12 @@ export class Match {
   }
 
   // مدرب الخصم بيغيّر خطته على حسب النتيجة
+  _captain(){
+    const xi = this.sides[this.userSide].xi.filter(p => p.role !== 'GK');
+    if (!xi.length) return this.sides[this.userSide].xi[0] || null;
+    return xi.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0))[0];
+  }
+
   _managerBeat(){
     if (this._coachDone || this.phase !== 'second') return null;
     const opp = 1 - this.userSide;
@@ -588,6 +620,32 @@ export class Match {
     const label = id === 'talk-push' ? 'ضغط عالي' : id === 'talk-direct' ? 'كورة طويلة' : 'مسك الكورة';
     this._log(`${this.minute}′ الاستراحة: ${label}`);
     return { beats: [{ who: 'coach', line: C.talkLine(id), sound: 'turnCue' }], pending: null };
+  }
+
+  _captainCall(actionId){
+    const leading = this.score[this.userSide] > this.score[1 - this.userSide];
+    const plans = leading
+      ? { 'cap-lock':  { att: -3, mid: 1, def: 6, opp: -4 },
+          'cap-press': { att: 4, mid: 2, def: -3, opp: 2 },
+          'cap-time':  { att: -2, mid: 2, def: 4, opp: -6 } }
+      : { 'cap-allin': { att: 7, mid: -2, def: -7, opp: 3 },
+          'cap-build': { att: 3, mid: 3, def: -1, opp: -1 },
+          'cap-long':  { att: 5, mid: -3, def: -2, opp: 1 } };
+    const fallback = leading ? 'cap-lock' : 'cap-build';
+    const id = plans[actionId] ? actionId : fallback;
+    this.captainId = id;
+    this.captain = Object.assign({ id }, plans[id]);
+    const beats = [{ who: 'captain', line: C.captainLine(id), sound: 'turnCue' }];
+    if (id === 'cap-time' && rnd() < 0.35){
+      const me = this.userSide;
+      const cap = this._captain();
+      if (cap){
+        this.sides[me].yellows.push({ minute: this.minute, player: cap.name });
+        this._log(`${this.minute}′ كارت أصفر لـ${cap.name} بسبب لعب على الوقت`);
+        beats.push({ line: C.yellow(cap.name), sound: 'whistle' });
+      }
+    }
+    return { beats, pending: null };
   }
 
   _talkPositive(){
@@ -808,7 +866,8 @@ export class Match {
       added1: this.added1, added2: this.added2,
       said1: this._saidAdded1, said2: this._saidAdded2,
       landmarks: this._landmarks, goalCount: this.goalCount,
-      talk: this.talk, talkId: this.talkId, halfScore: this.halfScore,
+      talk: this.talk, talkId: this.talkId, captain: this.captain, captainId: this.captainId,
+      captainDone: this._captainDone, captainChecked: this._captainChecked, halfScore: this.halfScore,
       halfShots: this.halfShots, talkChecked: this._talkChecked, coachDone: this._coachDone,
       events: this.events, userSide: this.userSide,
       pending: this.pending, pendingPlayer: this.pendingPlayer,
@@ -835,6 +894,8 @@ export class Match {
     m._saidAdded1 = data.said1; m._saidAdded2 = data.said2;
     m._landmarks = data.landmarks || {}; m.goalCount = data.goalCount || {};
     m.talk = data.talk || null; m.talkId = data.talkId || null;
+    m.captain = data.captain || null; m.captainId = data.captainId || null;
+    m._captainDone = !!data.captainDone; m._captainChecked = !!data.captainChecked;
     m.halfScore = data.halfScore || [0, 0]; m.halfShots = data.halfShots || [0, 0];
     m._talkChecked = !!data.talkChecked; m._coachDone = !!data.coachDone;
     m.events = data.events || []; m.pending = data.pending || null;
