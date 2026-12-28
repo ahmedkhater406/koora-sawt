@@ -3,7 +3,14 @@
 
 // الأندية بقت في ملف لوحده عشان تتغيّر بسهولة
 import { CLUBS } from './clubs-real.js';
-export { CLUBS };
+import { NATIONS, NAME_POOLS } from './nations.js';
+import { FOREIGN_CLUBS } from './clubs-foreign.js';
+export { CLUBS, NATIONS, FOREIGN_CLUBS };
+
+// المنتخبات والأندية الأجنبية بتتسجل مع الأندية عشان محرك الماتش يشتغل بنفس الكود
+export const TEAMS = [...CLUBS, ...FOREIGN_CLUBS, ...NATIONS];
+// كل الأندية (مصرية وأجنبية) — للمعارض والسوق والوديات
+export const CLUB_TEAMS = [...CLUBS, ...FOREIGN_CLUBS];
 
 export const STYLE_TEXT = {
   attacking: { name: 'هجومي', note: 'بيلعب هجوم على طول ويسيب مساحات ورا' },
@@ -16,7 +23,7 @@ export function styleOf(id){ return CLUB_BY_ID[id] ? (CLUB_BY_ID[id].style || 'b
 
 export function nickOf(id){ return CLUB_BY_ID[id] ? CLUB_BY_ID[id].nick : ''; }
 
-export const CLUB_BY_ID = Object.fromEntries(CLUBS.map(c => [c.id, c]));
+export const CLUB_BY_ID = Object.fromEntries(TEAMS.map(c => [c.id, c]));
 
 const FIRST = ['كريم','محمود','أحمد','مصطفى','عمرو','حسام','طارق','شادي','يوسف','زياد','رمضان','سيد','علي','هاني','إسلام','محمد','خالد','وليد','نادر','باسم','صابر','عادل','فتحي','منصور','علاء','سامح','أيمن','جابر','نصر','عبده','سعد','رأفت','تامر','شريف','ياسر','مجدي','حسن','إبراهيم','أنس','بلال','معتز','حاتم','عصام','فادي','جمال','سالم','نبيل','رامي','هشام','كريم'];
 const LAST = ['عبد الرحمن','السيد','الشريف','حسنين','مصطفى','الجندي','فؤاد','العشري','سليمان','النجار','السقا','عبد الله','الشناوي','مرسي','الحديدي','الشرقاوي','الطيب','غانم','البنا','الزيادي','عبد الحميد','الديب','قنديل','الشامي','الوكيل','صقر','العطار','بدوي','الراوي','الجزار','عرفه','سالم','منسي','الفلاح','أبو زيد','الهواري','الشاذلي','الخولي','درويش','الطحاوي'];
@@ -44,14 +51,16 @@ const squadCache = new Map();
 // لاعيبة كل نادي بتتولّد بنفس الأسماء كل مرة، وبترتيب ثابت لكل الأندية،
 // عشان نفس اللاعب يفضل بنفس الاسم في كل ماتش مهما كان ترتيب الفريقين.
 function buildSquad(club){
-  const r = rng(1000 + CLUBS.findIndex(c => c.id === club.id) * 977);
+  const r = rng(1000 + TEAMS.findIndex(c => c.id === club.id) * 977);
+  const pool = club.region ? NAME_POOLS[club.region] || NAME_POOLS.arab : null;
   const players = [];
   let num = 1;
   for (const pos of POSITIONS){
     for (let i = 0; i < pos.count; i++){
       let name = '';
       for (let tries = 0; tries < 40; tries++){
-        const cand = FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)];
+        const F = pool ? pool.first : FIRST, L = pool ? pool.last : LAST;
+        const cand = F[Math.floor(r() * F.length)] + ' ' + L[Math.floor(r() * L.length)];
         if (!usedNames.has(cand)){ name = cand; usedNames.add(cand); break; }
       }
       if (!name) name = 'لاعب ' + club.short + ' ' + num;
@@ -86,7 +95,7 @@ function buildSquad(club){
 export function squadFor(clubId){
   if (!squadCache.size){
     usedNames.clear();
-    for (const c of CLUBS) squadCache.set(c.id, buildSquad(c));
+    for (const c of TEAMS) squadCache.set(c.id, buildSquad(c));
   }
   return squadCache.get(clubId) || [];
 }
