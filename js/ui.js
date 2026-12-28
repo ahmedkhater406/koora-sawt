@@ -1151,10 +1151,18 @@ export class Game {
   }
 
   // ---------- منتخب مصر ----------
+  // البطولة الدولية بتتجهز على طول (خفيفة)، لكن تشكيلة المنتخب بتتبني وقت الحاجة بس
   ensureNation(){
-    if (!this.S.nationSquad || !this.S.nationSquad.length) this.S.nationSquad = INTL.buildNationSquad();
     if (!this.S.intl) this.S.intl = INTL.newIntlQualifiers();
     if (!this.S.intlHistory) this.S.intlHistory = [];
+    return this.S.nationSquad || [];
+  }
+
+  ensureNationSquad(){
+    if (!this.S.nationSquad || !this.S.nationSquad.length){
+      this.S.nationSquad = INTL.buildNationSquad();
+      L.save(this.S);
+    }
     return this.S.nationSquad;
   }
 
@@ -1221,6 +1229,7 @@ export class Game {
 
   playIntlMatch(simulate){
     this.ensureNation();
+    this.ensureNationSquad();
     const intl = this.S.intl;
     if (!intl || intl.done) return;
     const fx = INTL.intlUserFixture(intl);
@@ -1244,7 +1253,7 @@ export class Game {
   }
 
   renderNation(){
-    const squad = this.ensureNation();
+    const squad = this.ensureNationSquad();
     const body = $('#nation-body');
     body.innerHTML = '';
     const rating = INTL.squadRating(squad);
@@ -1319,7 +1328,7 @@ export class Game {
   }
 
   renderCallup(msg){
-    const squad = this.ensureNation();
+    const squad = this.ensureNationSquad();
     const body = $('#callup-body');
     body.innerHTML = '';
     body.appendChild(el('p', 'card', `التشكيلة الحالية ${squad.length} لاعب، تقييمها ${INTL.squadRating(squad)}. أي لاعب في الدوري متاح للمنتخب، حتى من غريم فريقك.`));
