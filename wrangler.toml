@@ -5,7 +5,7 @@ compatibility_date = "2024-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "koora-db"
-database_id = "PLACEHOLDER"
+database_id = "3fd7ba4e-15f1-43be-a3ad-98ecb873f6cc"
 
 [triggers]
 crons = ["*/10 * * * *"]
