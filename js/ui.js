@@ -334,6 +334,7 @@ export class Game {
       if (line) news.push(line);
     }
     const sync = CAREER.syncRounds(this.S);
+    if (sync.delta > 0){ try { CAREER.recoverRound(this.S, sync.delta); } catch(e){} }
     if (sync.healed.length) news.push(`رجع من الإصابة: ${sync.healed.join('، و')}.`);
     if (sync.expired.length) news.push(`العرض على ${sync.expired[0].playerName} انتهى من غير رد، والنادي سحب طلبه.`);
     EXTRAS.ensureDaily(this.S);
@@ -1486,9 +1487,27 @@ export class Game {
       box.appendChild(b);
     });
     body.appendChild(box);
-    const squad = this.ensureSquad();
+    const squad = CAREER.ensurePlayers(this.S);
     const top = squad.slice().sort((a, b) => b.rating - a.rating).slice(0, 3);
     body.appendChild(el('p', null, `أقوى لاعيبتك دلوقتي: ${top.map(p => `${p.name} ${p.rating}`).join('، و')}.`));
+    body.appendChild(el('h3', null, 'تدريب فردي — لاعب واحد كل جولة'));
+    const round = this.S.league ? this.S.league.round : 1;
+    const solo = squad.slice().sort((a, b) => (b.potential - b.rating) - (a.potential - a.rating)).slice(0, 12);
+    const sbox = el('div', 'choices');
+    solo.forEach(p => {
+      const canTrain = p.trainRound !== round && p.rating < p.potential;
+      const b = el('button', 'big' + (canTrain ? '' : ' secondary'),
+        `درّب ${p.name} — ${p.roleLabel} — تقييم ${p.rating} من ${p.potential} — لياقة ${Math.round(p.fitness || 100)} (${CAREER.fitnessWord(p.fitness || 100)})`);
+      b.type = 'button';
+      b.disabled = !canTrain;
+      b.addEventListener('click', () => {
+        const r = CAREER.trainPlayer(this.S, p.id);
+        L.save(this.S);
+        this.renderTraining(r.msg);
+      });
+      sbox.appendChild(b);
+    });
+    body.appendChild(sbox);
     this.show('training', { focus: true });
     this.narr.say(msg || (ready ? 'التدريب. اختار هجوم ولا وسط ولا دفاع.' : 'التدريب مش متاح دلوقتي، بعد الجولة الجاية.'));
   }
