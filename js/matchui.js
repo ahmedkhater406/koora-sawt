@@ -25,7 +25,7 @@ export function installMatchUI(Game){
       }
     }
     L.save(this.S);
-    this.M = new Match({ homeId, awayId, userSide, suspended, needsWinner: mode === 'cup' || mode === 'friendly' });
+    this.M = new Match({ homeId, awayId, userSide, suspended, needsWinner: mode === 'cup' || mode === 'friendly', squad: this.S.squad });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
     this.fixture = fixture;
