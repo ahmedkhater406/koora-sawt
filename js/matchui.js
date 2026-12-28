@@ -60,6 +60,15 @@ export function installMatchUI(Game){
     if (oppClub.identity) await this.narr.say(oppClub.identity);
     const star = starOf(oppId);
     if (star) await this.narr.say(`نجم ${oppClub.short}: ${star.name}. خد بالك منه.`);
+    const stage = this.mode === 'cup' && this.fixture ? this.fixture.stage : null;
+    if (stage === 'نصف النهائي'){
+      await this.narr.say(C.cupSemiIntro(this.M.sides[this.M.userSide].club.short, oppClub.short));
+    } else if (stage === 'النهائي'){
+      const stadium = 'استاد النيل الأولمبي';
+      this.sound.drum(12, 0.16);
+      try { this.sound.setCrowdMood('hype'); } catch(e){}
+      await this.narr.say(C.cupFinalIntro(stadium, this.M.sides[this.M.userSide].club.short, oppClub.short));
+    }
     if (derby){
       this.sound.drum(10, 0.18);
       try { this.sound.setCrowdMood('hostile'); } catch(e){}
@@ -421,6 +430,21 @@ export function installMatchUI(Game){
       : (drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.'));
     await this.narr.say(`خلص الماتش. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. ${extra}`);
     await this.narr.say(`التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}. الركنيات: ${m.stats.corners[0]} مقابل ${m.stats.corners[1]}.`);
+    // حفل الكاس بعد النهائي
+    if (this.mode === 'cup' && this.fixture && this.fixture.stage === 'النهائي'){
+      const me = m.userSide;
+      const iWonFinal = shootoutWinner !== null ? shootoutWinner === me : (me === 0 ? sh > sa : sa > sh);
+      const myShort = m.sides[me].club.short;
+      const oppShort = m.sides[1 - me].club.short;
+      const coach = m.sides[me].club.coach || 'المدرب';
+      if (iWonFinal){
+        try { this.sound.goal(); this.sound.chant(m.sides[me].club.chant || 'drums'); } catch(e){}
+        await this.narr.say(C.cupCeremonyWin(myShort, coach));
+      } else {
+        try { this.sound.boo(); } catch(e){}
+        await this.narr.say(C.cupCeremonyLose(myShort, oppShort));
+      }
+    }
     if (this.mode === 'league' && this.S.league){
       const stk = L.streakFor(this.S.league, this.S.clubId);
       if (stk && stk.count >= 2){
@@ -549,6 +573,7 @@ export function installMatchUI(Game){
       'الدوري فيه 12 فريق و22 جولة، وكل فريق له ملعبه ولاعبينه. كأس النيل بطولة خروج مغلوب. النتائج والترتيب بيتحفظوا على جهازك، فتقدر تكمل بعدين.',
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
+      'الكاس ليه حكاية: ربع نهائي، وبعده نصف نهائي، والنهائي في استاد النيل الأولمبي بحضور جمهور الفريقين. لو كسبت النهائي فيه حفل تسليم الكاس مع مدربك وجمهورك.',
       'كل فريق ليه غريم، وماتش الغريم (الديربي) ليه طعم مختلف: جمهور معادي من أول دقيقة، وطبل، والتعليق بيقولك الديربي ماشي إزاي في آخر ربع ساعة. تقدر تشوف الديربي الجاي في شاشة البطولة.',
       'الجمهور مش صوت ثابت: بيرتفع لما تكون متقدم، وبيهدي ويبقى قلقان في آخر الماتش وإنت متقدم بهدف، وبينزل بالصوت كله لو إنت متأخر في آخر ربع ساعة. هتحس بالفرق في دمدمة المدرجات نفسها، والتعليق بيقولك الجمهور حاسس بإيه.',
       'كل فريق ليه مدرب باسمه، وصوته مختلف. لو إنت متقدم، مدرب الخصم بيغيّر خطته في الشوط التاني عشان يرجع: ممكن يطلع هجوم صريح، أو يضغط عالي عليك. ولو هو متقدم، بيقفل ورا. التعليق بيقولك إمتى غيّر وإيه اللي غيّره.',
