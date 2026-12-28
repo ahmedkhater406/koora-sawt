@@ -4,6 +4,7 @@ import { Match, Shootout } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
+import * as EXTRAS from './extras.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -535,7 +536,11 @@ export function installMatchUI(Game){
       const coach = m.sides[me].club.coach || 'المدرب';
       if (iWonFinal){
         try { this.sound.goal(); this.sound.chant(m.sides[me].club.chant || 'drums'); } catch(e){}
+        const cupName = (this.S.cup && this.S.cup.name) || 'كأس النيل';
+        EXTRAS.addTrophy(this.S, cupName, 'كأس', 'البطل');
+        L.save(this.S);
         await this.narr.say(C.cupCeremonyWin(myShort, coach));
+        await this.narr.say(`${cupName} بقى في خزانة البطولات.`);
       } else {
         try { this.sound.boo(); } catch(e){}
         await this.narr.say(C.cupCeremonyLose(myShort, oppShort));
@@ -576,6 +581,28 @@ export function installMatchUI(Game){
         : `خسارة، وخدت ${this.moneyText(reward)} تشجيعي عشان كمّلت.`);
     for (const b of newBadges) await this.narr.say(`جايزة جديدة: ${b}!`);
 
+    // مزاج الجمهور بيتحرك مع النتايج
+    const fanDelta = wonMatch ? (Math.abs(sh - sa) >= 3 ? 6 : 3) : (drewMatch ? 0 : -4);
+    this.S.fans = Math.max(0, Math.min(100, (this.S.fans || 60) + fanDelta));
+    this.S.boardRel = Math.max(0, Math.min(100, (this.S.boardRel || 60) + (wonMatch ? 2 : drewMatch ? 0 : -2)));
+    // إيراد التذاكر لما تلعب على ملعبك
+    if (this.mode !== 'friendly' && this.S.clubId && m.sides[meIdx].isHome){
+      const tb = this.S.league ? L.tableFor(this.S.league) : [];
+      const pos = tb.findIndex(r => r.id === this.S.clubId) + 1;
+      const gate = EXTRAS.homeGate(this.S, this.S.clubId, pos, tb.length || 12);
+      L.save(this.S);
+      await this.narr.say(`الجمهور النهاردة ${gate.att.toLocaleString('ar-EG')} متفرج في ملعب سعته ${gate.cap.toLocaleString('ar-EG')}. إيراد التذاكر ${EXTRAS.moneyText(gate.income)} دخل ميزانية الفريق.`);
+    }
+    // تحدي اليوم
+    const daily = EXTRAS.dailyCheck(this.S, { won: wonMatch, drawn: drewMatch, diff: Math.abs(sh - sa), conceded, gf: meIdx === 0 ? sh : sa });
+    if (daily){
+      L.save(this.S);
+      try { this.sound.rewardJingle(); } catch(e){}
+      await this.narr.say(`خلصت تحدي النهاردة: ${daily.text}! وخدت ${EXTRAS.moneyText(daily.reward)}.`);
+    }
+    // المؤتمر الصحفي بعد الماتشات الرسمية
+    if (this.mode !== 'friendly') await this.pressConference();
+
     const box = $('#match-actions');
     box.innerHTML = '';
     const mk = (label, fn, cls) => {
@@ -589,6 +616,51 @@ export function installMatchUI(Game){
     mk('ماتش ودّي جديد', () => { this.M = null; this.startFriendly(); });
     mk('القائمة الرئيسية', () => { this.M = null; this.renderHome(); }, 'secondary');
     const first = box.querySelector('button'); if (first) first.focus();
+  };
+
+  // ---------- المؤتمر الصحفي ----------
+  Game.prototype.pressChoice = function(container, labels){
+    return new Promise(resolve => {
+      const box = document.createElement('div');
+      box.className = 'choices';
+      labels.forEach((label, i) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'big'; b.textContent = label;
+        b.addEventListener('click', () => { box.innerHTML = ''; resolve(i); });
+        box.appendChild(b);
+      });
+      container.appendChild(box);
+      const first = box.querySelector('button'); if (first) first.focus();
+    });
+  };
+
+  Game.prototype.pressConference = async function(){
+    const qs = EXTRAS.pressQuestions(2);
+    this.overlay = true; this.paused = true;
+    const body = $('#press-body');
+    body.innerHTML = '';
+    const log = document.createElement('ul');
+    log.className = 'plain';
+    this.show('press', { focus: true });
+    await this.narr.say('المؤتمر الصحفي. الصحفيين عندهم سؤالين، وكل رد بيأثر على مزاج الجمهور وعلاقتك بمجلس الإدارة.');
+    for (const q of qs){
+      const p = document.createElement('p');
+      p.className = 'card'; p.textContent = q.q;
+      body.appendChild(p);
+      await this.narr.say(q.q);
+      const idx = await this.pressChoice(body, q.opts.map(o => o.t));
+      const opt = q.opts[idx];
+      const msg = EXTRAS.applyPressAnswer(this.S, opt);
+      L.save(this.S);
+      const li = document.createElement('li');
+      li.textContent = `${q.q} — ${opt.t}`;
+      log.appendChild(li);
+      body.appendChild(log);
+      await this.narr.say(msg);
+    }
+    await this.narr.say(`الجمهور بقى ${this.S.fans} من 100، وعلاقتك بمجلس الإدارة ${this.S.boardRel} من 100.`);
+    this.overlay = false; this.paused = false;
+    this.show('match', { focus: false });
   };
 
   // ---------- ركلات الترجيح ----------
@@ -702,6 +774,7 @@ export function installMatchUI(Game){
       'مجلس إدارة ناديك حدّد هدف للموسم على حسب قوة الفريق: بطولة، أو مركز رابع، أو ثامن، أو الهروب من الهبوط. الهدف بتشوفه في شاشة الدوري مع مركزك الحالي، وفي آخر الموسم رئيس النادي بيقيّم شغلك، وسجل المواسم بيتحفظ.',
       'لما تاخد الكورة في الدفاع، بتبقى في إيدك هجمة مرتدة: تنطلق بالكورة، تمررها على الطرف واعرض، تلعبها ورا الدفاع، أو ترجع وتهدّي. المرتدة اللي بتنجح بتوصل للمرمى أسرع من أي هجمة عادية.',
       'الماتش بيتقفل أول ما يبدأ: لو انسحبت في النص، النتيجة اللي وصلتلها هي اللي بتتحسب ومش هتقدر تلعبه تاني. ولو سبت الماتش من غير ما تكمله، النظام بيقفله في ميعاده بالنتيجة اللي وصلها.',
+      'البطولة ما بتستناش حد. كل ماتش ليه معاد، والماتش بيبدأ لوحده في معاده من غير ما تدوس على زرار، ولو المعاد عدّى والنتيجة لسه ما اتسجلتش، النظام بيسجلها باللي وصلها وبيمشي الجولة اللي بعدها على طول. مفيش حالة انتظار ومفيش تعطيل: النظام هو اللي بيمشي البطولة، مش إنت ولا أي لاعب.',
       'مجلس الإدارة بيديك عقد قبل ما تبقى مدير: مدة العقد وهدف النادي والميزانية، وانت تقبل أو ترفض. كل موسم المجلس بيقيّمك: لو الهدف اتحقق بيجيلك عرض تجديد بمكافأة، ولو ما اتحققش صبره بيقل، ولو خلص بيسيبوك تمشي وتجيلك عروض من أندية تانية.',
       'من الإعدادات تقدر تظبط الصوت على مزاجك: علو المؤثرات والجمهور لوحده، وعلو التعليق لوحده. المؤثرات بقت أعلى من الأول والتعليق أهدى، عشان الهدف والفرصة والجمهور يبانوا قبل الكلام.',
       'كل ماتش بيكسبك جايزة تشجيعية في ميزانية الفريق: 5 مليون على الفوز، 9 مليون لو الفرق 3 أهداف أو أكتر، 2.5 على التعادل، ومليون على الخسارة عشان كمّلت. وفي جوايز على أول فوز، الفوز الكبير، خمس انتصارات، عشرة انتصارات، والماتش اللي بتخلصه من غير ما ياخدوا منك هدف. كله جوه اللعبة، ومفيش أي حاجة بفلوس حقيقية.',
@@ -709,7 +782,12 @@ export function installMatchUI(Game){
       'كل نادي فيه أساطيره: أسماء حقيقية معروفة في تاريخ النادي، ومعاهم لاعيبة اللعبة. الأساطير أعلى تقييم وبيلعبوا أساسي، وتقدر تبيعهم وتشتري غيرهم. أسماء الأندية والأساطير كلها في ملف واحد يقدر يتغيّر.',
       'الأندية بقت أندية حقيقية: الأهلي والزمالك وبيراميدز والمصري والإسماعيلي وإنبي وسموحة وسيراميكا ومودرن سبورت والجونة والبنك الأهلي والمقاولون. أسماء اللاعيبة لسه أسماء اللعبة، وقايمة الانتقالات جاية في التحديث اللي بعده.',
       'الدوري نفسه بيتغيّر كل موسم: مرة دوري المكفوفين الممتاز بأقوى 8 أندية، ومرة الدوري الودي بكل الـ12، ومرة دوري الصاعدين، ومرة دوري النخبة بـ6 أندية. اسم الدوري وشكله بيتعلنوا في أول الموسم.',
-      'كل بطولة ليها وقت: الموسم أسبوع، ونسخة الكأس يومين. على شاشة البطولة بتسمع وقت النهاية وفاضل قد إيه. لما الوقت يخلص، البطولات اللي ما لعبتش بتتحسب لوحدها، البطل والترتيب النهائي بيتعلنوا، والبطولة اللي بعدها بتبدأ على طول.',
+      'كل بطولة ليها وقت قصير عشان اليوم يبقى فيه أكتر من بطولة: الدوري من أربع لست ساعات، والكأس ساعتين. على شاشة البطولة بتسمع وقت النهاية وفاضل قد إيه. لما الوقت يخلص، الماتشات اللي ما لعبتش بتتحسب لوحدها، البطل والترتيب النهائي بيتعلنوا، والبطولة اللي بعدها بتبدأ على طول. يعني في اليوم الواحد ممكن تلعب دوري وكأس وكمان بطولة تانية.',
+      'الأكاديمية: كل شوية بتطلع موهبة جديدة بعمر صغير وتقييم أقل من الفريق الأول، بس ليها سقف أعلى. الشباب بيتحسنوا مع كل جولة لحد ما يوصلوا لسقفهم، وتقدر تطلع أي موهبة للفريق الأول أو تسيبها.',
+      'بعد كل ماتش رسمي فيه مؤتمر صحفي: الصحفيين بيسألوا سؤالين، وإنت بتختار الرد. كل رد بيحرّك مزاج الجمهور وعلاقتك بمجلس الإدارة، واللعبة بتقولك النتيجة.',
+      'الجمهور ليه مزاج، والمدرجات بتتأثر بيه: لما تكسب الجمهور بيحمى وإيراد التذاكر بيزيد، ولما تخسر الجمهور بيسقع. قبل كل ماتش على ملعبك بتسمع عدد المتفرجين في الملعب وإيراد التذاكر اللي دخل ميزانية الفريق.',
+      'خزانة البطولات: كل كأس تكسبه وكل لقب دوري بياخده فريقك بيتسجل في «خزانة البطولات» بتاريخه، وتقدر تسمعها كلها في أي وقت.',
+      'تحدي اليوم: كل يوم بيجي تحدي مختلف — اكسب ماتش، أو اكسب بفارق هدفين، أو سجل تلاتة — وله جايزة فلوس. التحدي بيتحسب في أي ماتش، وبيتغير كل يوم بليل.',
       'البطولات بتلف لوحدها: أول ما الكأس يخلص، نسخة جديدة بتبدأ على طول بشكل مختلف (كأس النيل بتلات أدوار، وكأس الأبطال بدورين مع أقوى الأندية)، وأول ما الموسم يخلص، الموسم اللي بعده بيبدأ فورًا. عمرك ما هتوصل لشاشة مفيهاش ماتش.',
       'الكاس ليه حكاية: ربع نهائي، وبعده نصف نهائي، والنهائي في استاد النيل الأولمبي بحضور جمهور الفريقين. لو كسبت النهائي فيه حفل تسليم الكاس مع مدربك وجمهورك.',
       'كل فريق ليه غريم، وماتش الغريم (الديربي) ليه طعم مختلف: جمهور معادي من أول دقيقة، وطبل، والتعليق بيقولك الديربي ماشي إزاي في آخر ربع ساعة. تقدر تشوف الديربي الجاي في شاشة البطولة.',
