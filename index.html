@@ -237,6 +237,35 @@
 
 <p id="live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
 
+<noscript>
+  <p>اللعبة محتاجة الجافاسكريبت عشان تشتغل. فعّل الجافاسكريبت في سفاري وجرّب تاني.</p>
+</noscript>
+
+<!-- شبكة أمان بجافاسكريبت قديم: لو الملفات ما اتحمّلتش، الصفحة بتقول المشكلة بالصوت -->
+<script>
+(function(){
+  var live = document.getElementById('live');
+  function say(t){
+    if (!live) return;
+    live.setAttribute('aria-live', 'polite');
+    live.setAttribute('aria-atomic', 'true');
+    live.textContent = t;
+  }
+  window.__kooraSay = say;
+  window.addEventListener('error', function(){
+    if (window.__kooraReady) return;
+    say('كورة صوت ما اتحمّلتش. جرّب تحدّث الصفحة. لو المشكلة كملت، قول لي وأنا هصلحها.');
+  }, true);
+  window.addEventListener('unhandledrejection', function(){
+    if (window.__kooraReady) return;
+    say('كورة صوت ما اتحمّلتش. جرّب تحدّث الصفحة.');
+  });
+  setTimeout(function(){
+    if (!window.__kooraReady) say('كورة صوت لسه بتحمّل. استنى لحظة، ولو الصوت ما جاش دوس على الشاشة مرة.');
+  }, 7000);
+})();
+</script>
+
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
