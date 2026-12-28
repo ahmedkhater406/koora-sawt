@@ -1,5 +1,5 @@
 // سيرفس وركر كورة صوت: بيخلي اللعبة تفتح بسرعة وتشتغل من غير نت
-const CACHE = 'koora-sawt-v3';
+const CACHE = 'koora-sawt-v4';
 const ASSETS = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/audio.js', './js/speak.js', './js/data.js', './js/clubs-real.js',
@@ -33,24 +33,16 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  // النت الأول دايمًا (عشان النسخة الجديدة توصل فورًا)، والكاش بديل لما النت يقطع
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(req, { ignoreSearch: true });
-    if (cached) {
-      // نحدّث في الخلفية من غير ما نستنى النت
-      e.waitUntil((async () => {
-        try {
-          const fresh = await fetch(req, { cache: 'no-cache' });
-          if (fresh && fresh.ok) await cache.put(req, fresh.clone());
-        } catch (err) {}
-      })());
-      return cached;
-    }
     try {
-      const fresh = await fetch(req);
+      const fresh = await fetch(req, { cache: 'no-cache' });
       if (fresh && fresh.ok) cache.put(req, fresh.clone());
       return fresh;
     } catch (err) {
+      const cached = await cache.match(req, { ignoreSearch: true });
+      if (cached) return cached;
       const fallback = await cache.match('./index.html');
       if (fallback) return fallback;
       return new Response('مفيش نت ومفيش نسخة محفوظة.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
