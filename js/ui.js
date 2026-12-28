@@ -181,7 +181,7 @@ export class Game {
     for (const c of CLUBS){
       const b = el('button', 'big');
       b.type = 'button';
-      b.textContent = `${c.name} (${c.nick}) — هجوم ${c.att}، وسط ${c.mid}، دفاع ${c.def}`;
+      b.textContent = `${c.name} (${c.nick}) — هجوم ${c.att}، وسط ${c.mid}، دفاع ${c.def}` + (c.legends && c.legends.length ? ` — ${c.legends.length} أساطير` : '');
       b.addEventListener('click', () => this.chooseClub(c.id));
       list.appendChild(b);
     }
@@ -240,11 +240,11 @@ export class Game {
     const xi = squad.slice(0, 11), bench = squad.slice(11);
     body.appendChild(el('h3', null, 'التشكيل الأساسي'));
     const ul1 = el('ul', 'plain');
-    xi.forEach(p => ul1.appendChild(el('li', null, `${p.number}. ${p.name} — ${p.roleLabel} — ${p.rating}`)));
+    xi.forEach(p => ul1.appendChild(el('li', null, `${p.number}. ${p.name}${p.legend ? ' (أسطورة)' : ''} — ${p.roleLabel} — ${p.rating}`)));
     body.appendChild(ul1);
     body.appendChild(el('h3', null, 'الدكة'));
     const ul2 = el('ul', 'plain');
-    bench.forEach(p => ul2.appendChild(el('li', null, `${p.name} — ${p.roleLabel} — ${p.rating}`)));
+    bench.forEach(p => ul2.appendChild(el('li', null, `${p.name}${p.legend ? ' (أسطورة)' : ''} — ${p.roleLabel} — ${p.rating}`)));
     body.appendChild(ul2);
     const box = el('div', 'choices');
     const mk = (label, fn) => { const b = el('button', 'big', label); b.type = 'button'; b.addEventListener('click', fn); box.appendChild(b); return b; };
