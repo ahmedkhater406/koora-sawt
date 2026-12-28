@@ -234,6 +234,36 @@ export class Sound {
 
   net(){ this._noiseBurst({ dur: 0.2, type: 'highpass', freq: 1700, gain: 0.25 }); }
 
+  // كورة خرجت بره وخبطت في اللوحات
+  ballOut(){
+    this._noiseBurst({ dur: 0.12, type: 'lowpass', freq: 420, gain: 0.4 });
+    this._tone({ freq: 150, slideTo: 90, dur: 0.18, gain: 0.16, delay: 0.05 });
+    this.gasp();
+  }
+
+  // تدخل قوي/خطأ
+  tackleHard(){
+    this._noiseBurst({ dur: 0.22, type: 'lowpass', freq: 380, gain: 0.62 });
+    this._tone({ freq: 80, slideTo: 38, dur: 0.26, gain: 0.42 });
+    this._noiseBurst({ dur: 0.1, type: 'bandpass', freq: 1200, q: 1.2, gain: 0.18, delay: 0.06 });
+  }
+
+  // الجمهور بيسكت بعد هدف في مرماك
+  crowdQuiet(){
+    if (!this.ctx) return;
+    this._noiseBurst({ dur: 1.4, type: 'lowpass', freq: 300, gain: 0.16 });
+    this._tone({ freq: 110, slideTo: 70, dur: 0.9, gain: 0.08, type: 'sine' });
+  }
+
+  // طبول بتزيد في آخر الدقايق
+  drumBuild(count = 10){
+    for (let i = 0; i < count; i++){
+      const gap = 0.34 - i * 0.018;
+      this._tone({ freq: 96, slideTo: 58, dur: 0.12, gain: 0.14 + i * 0.012, delay: i * gap });
+    }
+    this.crowdSwell(0.34, 3.4);
+  }
+
   card(){
     this._tone({ freq: 210, dur: 0.12, type: 'square', gain: 0.16 });
     this._tone({ freq: 155, dur: 0.15, type: 'square', gain: 0.12, delay: 0.15 });
