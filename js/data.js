@@ -61,7 +61,18 @@ function buildSquad(club){
       num++;
     }
   }
-  return players;
+  // أساطير النادي بيدخلوا مع الفريق (أسماء حقيقية، من غير أي ادعاء إنهم لاعيبة حاليين)
+  const leg = (club.legends || []).map((l, i) => ({
+    id: club.id + '-leg' + i,
+    name: l.name,
+    role: l.pos,
+    roleLabel: (POSITIONS.find(x => x.role === l.pos) || {}).label || 'لاعب',
+    number: 90 + i,
+    rating: l.rating,
+    stamina: 100,
+    legend: true
+  }));
+  return [...leg, ...players].slice(0, 16);
 }
 
 export function squadFor(clubId){
