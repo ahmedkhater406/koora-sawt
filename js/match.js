@@ -401,7 +401,7 @@ export class Match {
       if (isStar) line += ' نجم الفريق بيسجل.';
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
       beats.push({ line, sound: 'goal', tone: 'goal', pause: 350, ring: 1400 });
-      if (kindUse) beats.push({ line: C.replay(kindUse, this.nm(shooter)), pause: 500 });
+      beats.push({ line: C.replay(kindUse || 'open', this.nm(shooter)), pause: 500 });
       this._flip(opp, 0);
       return { beats, pending: null };
     }
