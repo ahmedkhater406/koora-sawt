@@ -1,0 +1,54 @@
+name: deploy-cloudflare-pages
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cf-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stage site files
+        run: |
+          rm -rf dist && mkdir -p dist
+          cp index.html dist/
+          cp -r css dist/css
+          cp -r js dist/js
+
+      - name: Compare with live Cloudflare site
+        id: check
+        run: |
+          SITE="https://koora-clq.pages.dev"
+          changed=0
+          for f in $(cd dist && find . -type f | sed 's|^\./||'); do
+            local_hash=$(sha256sum "dist/$f" | cut -d' ' -f1)
+            live_hash=$(curl -sS --max-time 25 -L "$SITE/$f" | sha256sum | cut -d' ' -f1)
+            if [ "$local_hash" != "$live_hash" ]; then
+              echo "changed: $f"
+              changed=1
+            fi
+          done
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.check.outputs.changed == '1'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name koora --branch main --commit-dirty=true
+
+      - name: Nothing to deploy
+        if: steps.check.outputs.changed != '1'
+        run: echo "Live site already matches the repository."
