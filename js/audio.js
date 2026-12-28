@@ -7,7 +7,7 @@ export class Sound {
     this.sfx = null;
     this.crowdBus = null;
     this.duckNode = null;
-    this.crowdLevel = 0.07;
+    this.crowdLevel = 0.12;
     this.enabled = true;
     this.volume = 0.9;
     this._crowdSrcs = [];
@@ -25,7 +25,7 @@ export class Sound {
     this.master.gain.value = this.volume;
     this.master.connect(this.ctx.destination);
     this.sfx = this.ctx.createGain();
-    this.sfx.gain.value = 0.95;
+    this.sfx.gain.value = 1.3;
     this.sfx.connect(this.master);
     this.duckNode = this.ctx.createGain();
     this.duckNode.gain.value = 1;
@@ -125,8 +125,8 @@ export class Sound {
   setCrowdMood(mood){
     this.mood = mood;
     if (!this.ctx || !this.crowdBus) return;
-    const levels = { calm: 0.07, hype: 0.125, push: 0.15, nervous: 0.045, quiet: 0.03, hostile: 0.14 };
-    const target = levels[mood] != null ? levels[mood] : 0.07;
+    const levels = { calm: 0.12, hype: 0.2, push: 0.23, nervous: 0.075, quiet: 0.05, hostile: 0.22 };
+    const target = levels[mood] != null ? levels[mood] : 0.12;
     this.crowdLevel = target;
     const t = this.ctx.currentTime;
     const g = this.crowdBus.gain;
@@ -141,7 +141,7 @@ export class Sound {
     const g = this.crowdBus.gain;
     g.cancelScheduledValues(t);
     g.setValueAtTime(Math.max(0.02, g.value), t);
-    g.linearRampToValueAtTime(peak, t + 0.22);
+    g.linearRampToValueAtTime(Math.min(0.9, peak * 1.4), t + 0.22);
     g.linearRampToValueAtTime(this.crowdLevel, t + dur);
   }
 
@@ -150,7 +150,7 @@ export class Sound {
     if (!this.ctx) return;
     const g = this.duckNode.gain;
     g.cancelScheduledValues(this.ctx.currentTime);
-    g.linearRampToValueAtTime(0.55, this.ctx.currentTime + 0.12);
+    g.linearRampToValueAtTime(0.85, this.ctx.currentTime + 0.12);
   }
   duckEnd(){
     if (!this.ctx) return;
