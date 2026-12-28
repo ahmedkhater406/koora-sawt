@@ -3,6 +3,7 @@ import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isD
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
+import * as CAREER from './career.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -53,6 +54,14 @@ export class Game {
     $('#btn-board-back').addEventListener('click', () => this.show('home'));
     $('#btn-squad').addEventListener('click', () => this.renderSquad());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
+    $('#btn-team').addEventListener('click', () => this.renderTeam());
+    $('#btn-team-back').addEventListener('click', () => this.show('home'));
+    $('#btn-training').addEventListener('click', () => this.renderTraining());
+    $('#btn-training-back').addEventListener('click', () => this.show('home'));
+    $('#btn-bids').addEventListener('click', () => this.renderBids());
+    $('#btn-bids-back').addEventListener('click', () => this.show('home'));
+    $('#btn-career').addEventListener('click', () => this.renderCareer());
+    $('#btn-career-back').addEventListener('click', () => this.show('home'));
     $('#btn-settings').addEventListener('click', () => this.renderSettings());
     $('#btn-help').addEventListener('click', () => this.renderHelp());
     $('#btn-club-back').addEventListener('click', () => this.show('home'));
@@ -146,6 +155,9 @@ export class Game {
       L.save(this.S);
     }
     const news = [];
+    const sync = CAREER.syncRounds(this.S);
+    if (sync.healed.length) news.push(`رجع من الإصابة: ${sync.healed.join('، و')}.`);
+    if (sync.expired.length) news.push(`العرض على ${sync.expired[0].playerName} انتهى من غير رد، والنادي سحب طلبه.`);
     const lg = this.S.league;
     if (lg && lg.round <= lg.totalRounds){
       const adv = L.autoAdvanceLeague(lg, this.S.clubId);
@@ -175,6 +187,13 @@ export class Game {
           const won = s2.mine.winner === this.S.clubId;
           news.push(`دور ${s2.stage} في الكأس اتحسب لوحده: ${gf} مقابل ${ga} مع ${CLUB_BY_ID[oppId].short}، ${won ? 'وكملت' : 'وخرجت'}.`);
         });
+      }
+    }
+    if (sync.delta > 0 && this.S.clubId){
+      const bid = CAREER.maybeBid(this.S, this.ensureSquad(), this.S.clubId);
+      if (bid){
+        L.save(this.S);
+        news.push(CAREER.bidLine(this.S, bid) + '. تقدر تقبل أو ترفض من «عروض الأندية على لاعيبتك».');
       }
     }
     return news;
@@ -476,6 +495,16 @@ export class Game {
         cpBtn.hidden = true;
       }
     }
+    const inj = CAREER.injuredNames(this.S);
+    if (inj.length) extra += ` وفي ${inj.length} مصابين: ${inj.join('، و')}.`;
+    const sus = CAREER.suspendedNames(this.S);
+    if (sus.length) extra += ` وفي موقوفين: ${sus.join('، و')}.`;
+    const bids = this.S.bids || [];
+    if (bids.length) extra += ` عندك ${bids.length} عروض من أندية تانية على لاعيبتك.`;
+    const bb = $('#btn-bids');
+    if (bb) bb.textContent = bids.length ? `عروض الأندية على لاعيبتك (${bids.length})` : 'عروض الأندية على لاعيبتك';
+    const tb = $('#btn-training');
+    if (tb) tb.textContent = CAREER.trainingReady(this.S) ? 'التدريب (متاح دلوقتي)' : 'التدريب (بعد الجولة الجاية)';
     this.show('home', { speak: null });
     this.announce(line + extra);
     homeNews.forEach(n => this.narr.say(n));
@@ -675,7 +704,7 @@ export class Game {
     const cap = el('caption', null, 'ترتيب الدوري — ف: فوز، ت: تعادل، خ: خسارة');
     table.appendChild(cap);
     const head = el('tr');
-    ['#', 'الفريق', 'لعب', 'ف', 'ت', 'خ', 'أهداف', 'آخر 5', 'نقاط'].forEach((h, i) => {
+    ['#', 'الفريق', 'لعب', 'ف', 'ت', 'خ', 'أهداف', 'آخر 5', 'نقاط'].forEach(h => {
       const th = el('th', null, h); th.scope = 'col'; head.appendChild(th);
     });
     const thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
@@ -692,9 +721,19 @@ export class Game {
     const wrap = el('div', 'table-wrap');
     wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'جدول ترتيب الدوري');
     wrap.appendChild(table); body.appendChild(wrap);
-    const top = t.slice(0, 5).map((r, i) => `${i + 1}. ${r.name}، ${r.pts} نقطة`).join('. ');
+    const back = el('button', 'big secondary', 'رجوع للبطولة');
+    back.type = 'button'; back.addEventListener('click', () => this.renderLeague());
+    body.appendChild(back);
     this.show('league', { focus: false });
-    this.narr.say('ترتيب الدوري. ' + top);
+    // الترتيب كله بالصوت، فريق فريق، عشان تقدر توقف في أي لحظة
+    const lines = [`ترتيب ${this.S.league.name || 'الدوري'}، ${t.length} فرق.`];
+    t.forEach((r, i) => {
+      const form = L.formShort(L.formFor(this.S.league, r.id, 5));
+      lines.push(`المركز ${i + 1}: ${r.name}، ${r.pts} نقطة من ${r.p} ماتش، ${r.w} فوز و${r.d} تعادل و${r.l} خسارة، له ${r.gf} وعليه ${r.ga}${form ? `، آخر 5: ${form}` : ''}${r.id === this.S.clubId ? '، وده فريقك' : ''}.`);
+    });
+    const myPos = t.findIndex(r => r.id === this.S.clubId) + 1;
+    if (myPos) lines.push(`إنت في المركز ${myPos} من ${t.length}.`);
+    lines.forEach(l => this.narr.say(l));
   }
 
   showScorers(){
@@ -723,8 +762,18 @@ export class Game {
       wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'جدول هدافي الدوري');
       wrap.appendChild(table); body.appendChild(wrap);
     }
+    const back = el('button', 'big secondary', 'رجوع للبطولة');
+    back.type = 'button'; back.addEventListener('click', () => this.renderLeague());
+    body.appendChild(back);
     this.show('league', { focus: false });
-    this.narr.say(rows.length ? 'هدّافو الدوري. ' + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} بـ${r.goals}`).join('. ') : 'لسه مفيش أهداف.');
+    if (!rows.length){ this.narr.say('لسه مفيش أهداف في البطولة دي.'); return; }
+    const lines = ['هدّافو الدوري.'];
+    rows.forEach((r, i) => lines.push(`${i + 1}: ${r.name}، ${r.club || ''}، ${r.goals} هدف.`));
+    const mine = (this.S.squad || []).map(p => p.name);
+    const mineTop = rows.find(r => mine.includes(r.name));
+    if (mineTop) lines.push(`أحسن هداف من فريقك: ${mineTop.name} بـ${mineTop.goals}.`);
+    else lines.push('لسه مفيش حد من فريقك في الهدّافين.');
+    lines.forEach(l => this.narr.say(l));
   }
 
   showFixtures(){
@@ -752,6 +801,107 @@ export class Game {
     body.appendChild(ul);
     this.show('league', { focus: false });
     this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
+  }
+
+  // ---------- حالة الفريق كاملة ----------
+  renderTeam(){
+    const lines = CAREER.teamReport(this.S);
+    const body = $('#team-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', 'دي حالة فريقك كلها. هتسمعها بالصوت، وتقدر توقف في أي لحظة.'));
+    const ul = el('ul', 'plain');
+    lines.forEach(t => ul.appendChild(el('li', null, t)));
+    body.appendChild(ul);
+    this.show('team', { focus: true });
+    lines.forEach(t => this.narr.say(t));
+  }
+
+  // ---------- التدريب ----------
+  renderTraining(msg){
+    const body = $('#training-body');
+    body.innerHTML = '';
+    const ready = CAREER.trainingReady(this.S);
+    body.appendChild(el('p', 'card', ready
+      ? 'التدريب متاح دلوقتي. اختار نوع التدريب، وكل تدريب بيرفع تقييم تلات لاعيبة من المركز بنقطة.'
+      : 'دربت الفريق في الجولة دي. التدريب الجاي بعد الجولة اللي بعدها.'));
+    const box = el('div', 'choices');
+    CAREER.TRAINING.forEach(t => {
+      const b = el('button', 'big', `${t.label} — ${t.note}`);
+      b.type = 'button';
+      b.disabled = !ready;
+      b.addEventListener('click', () => {
+        const r = CAREER.applyTraining(this.S, t.id);
+        L.save(this.S);
+        this.renderTraining(r.msg);
+      });
+      box.appendChild(b);
+    });
+    body.appendChild(box);
+    const squad = this.ensureSquad();
+    const top = squad.slice().sort((a, b) => b.rating - a.rating).slice(0, 3);
+    body.appendChild(el('p', null, `أقوى لاعيبتك دلوقتي: ${top.map(p => `${p.name} ${p.rating}`).join('، و')}.`));
+    this.show('training', { focus: true });
+    this.narr.say(msg || (ready ? 'التدريب. اختار هجوم ولا وسط ولا دفاع.' : 'التدريب مش متاح دلوقتي، بعد الجولة الجاية.'));
+  }
+
+  // ---------- عروض الأندية على لاعيبتك ----------
+  renderBids(msg){
+    const body = $('#bids-body');
+    body.innerHTML = '';
+    const bids = this.S.bids || [];
+    if (!bids.length){
+      body.appendChild(el('p', 'card', 'مفيش عروض دلوقتي. العروض بتيجي من أندية تانية بعد الجولات، لما يبقى عندك لاعيبة مطلوبة.'));
+      this.show('bids', { focus: true });
+      this.narr.say(msg || 'مفيش عروض دلوقتي.');
+      return;
+    }
+    bids.forEach(b => {
+      const c = CLUB_BY_ID[b.fromClub];
+      const card = el('div', 'card');
+      card.appendChild(el('p', null, `${c ? c.name : ''} عايز ${b.playerName} بـ${CAREER.moneyText(b.price)}. العرض ساري لحد الجولة ${b.expiresRound}.`));
+      const box = el('div', 'choices');
+      const ok = el('button', 'big', `اقبل: بيع ${b.playerName} بـ${CAREER.moneyText(b.price)}`);
+      ok.type = 'button';
+      ok.addEventListener('click', () => {
+        const r = CAREER.acceptBid(this.S, b);
+        L.save(this.S);
+        this.renderBids(r.msg);
+      });
+      const no = el('button', 'big secondary', 'ارفض العرض');
+      no.type = 'button';
+      no.addEventListener('click', () => {
+        const r = CAREER.rejectBid(this.S, b);
+        L.save(this.S);
+        this.renderBids(r.msg);
+      });
+      box.appendChild(ok); box.appendChild(no);
+      card.appendChild(box);
+      body.appendChild(card);
+    });
+    this.show('bids', { focus: true });
+    this.narr.say(msg || `عندك ${bids.length} عروض. ${bids.map(b => CAREER.bidLine(this.S, b)).join('. ')}. لكل عرض اقبل أو ارفض.`);
+  }
+
+  // ---------- الكارير المحفوظ ----------
+  renderCareer(){
+    const S = this.S;
+    const body = $('#career-body');
+    body.innerHTML = '';
+    const club = CLUB_BY_ID[S.clubId];
+    body.appendChild(el('p', 'card', club
+      ? `فريقك: ${club.name}. الموسم ${(S.seasons ? S.seasons.length : 0) + 1}. الجولة ${S.league ? Math.min(S.league.round, S.league.totalRounds) : 1}.`
+      : 'لسه مفيش كارير محفوظ. اختار فريق وابدأ.'));
+    body.appendChild(el('p', null, S.savedAt ? `آخر حفظ: ${L.endsText(S.savedAt)}.` : 'الكارير بيتحفظ لوحده بعد كل ماتش وكل جولة.'));
+    body.appendChild(el('p', null, 'الكارير كله على جهازك: لو قفلت الصفحة أو سبت الموبايل ورجعت بعد يوم، هتلاقي فريقك وموسمك وفلوسك زي ما هما.'));
+    const box = el('div', 'choices');
+    const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); box.appendChild(b); return b; };
+    mk('احفظ دلوقتي', () => { L.save(S); this.renderCareer(); });
+    mk('رجوع للقائمة', () => this.show('home'), 'secondary');
+    body.appendChild(box);
+    this.show('career', { focus: true });
+    this.narr.say(club
+      ? `الكارير. فريقك ${club.name}، الجولة ${S.league ? Math.min(S.league.round, S.league.totalRounds) : 1} من ${S.league ? S.league.totalRounds : 0}. ${S.savedAt ? 'آخر حفظ ' + L.endsText(S.savedAt) : ''}. الكارير بيتحفظ لوحده بعد كل ماتش، ولو قفلت ورجعت هتلاقيه زي ما هو.`
+      : 'لسه مفيش كارير محفوظ.');
   }
 
   playCompetitionMatch(simulate){
