@@ -72,7 +72,15 @@ function buildSquad(club){
     stamina: 100,
     legend: true
   }));
-  return [...leg, ...players].slice(0, 16);
+  // التشكيلة بتتكوّن متوازنة: 2 حارس، 5 دفاع، 5 وسط، 4 هجوم، والأعلى تقييم الأول
+  const merged = [...leg, ...players];
+  const want = { GK: 2, DEF: 5, MID: 5, ATT: 4 };
+  const out = [];
+  for (const role of ['GK', 'DEF', 'MID', 'ATT']){
+    const pool = merged.filter(p => p.role === role).sort((a, b) => b.rating - a.rating);
+    out.push(...pool.slice(0, want[role]));
+  }
+  return out;
 }
 
 export function squadFor(clubId){
