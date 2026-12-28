@@ -1,5 +1,5 @@
 // الشاشات وربط كل حاجة ببعضها.
-import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby } from './data.js';
+import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby, squadFor, startingEleven } from './data.js';
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -49,6 +49,8 @@ export class Game {
     $('#btn-league').addEventListener('click', () => this.openLeague('league'));
     $('#btn-cup').addEventListener('click', () => this.openLeague('cup'));
     $('#btn-change-club').addEventListener('click', () => this.renderClubs());
+    $('#btn-squad').addEventListener('click', () => this.renderSquad());
+    $('#btn-squad-back').addEventListener('click', () => this.show('home'));
     $('#btn-settings').addEventListener('click', () => this.renderSettings());
     $('#btn-help').addEventListener('click', () => this.renderHelp());
     $('#btn-club-back').addEventListener('click', () => this.show('home'));
@@ -188,6 +190,10 @@ export class Game {
   async chooseClub(id){
     const isNew = this.S.clubId !== id;
     this.S.clubId = id;
+    if (isNew || !this.S.squad){
+      const base = startingEleven(id);
+      this.S.squad = [...base.xi, ...base.bench].map(p => ({ ...p, stamina: 100 }));
+    }
     if (!this.S.league || isNew){ this.S.league = L.newLeague(id); this.S.cup = L.newCup(id); }
     L.save(this.S);
     await this.sound.unlock();
@@ -201,6 +207,129 @@ export class Game {
   _startTournamentClock(){
     if (this._clock) return;
     this._clock = setInterval(() => { try { this._tickTournaments(); } catch(e){} }, 120000);
+  }
+
+  // ---------- فريقي والسوق ----------
+  ensureSquad(){
+    if (!this.S.squad || !this.S.squad.length){
+      const base = startingEleven(this.S.clubId);
+      this.S.squad = [...base.xi, ...base.bench].map(p => ({ ...p, stamina: 100 }));
+      L.save(this.S);
+    }
+    return this.S.squad;
+  }
+
+  playerPrice(p){ return Math.max(2000000, Math.round((p.rating - 50) * 2000000 / 100000) * 100000); }
+  playerValue(p){ return Math.round(this.playerPrice(p) * 0.6); }
+
+  moneyText(n){
+    const m = n / 1000000;
+    return (Math.round(m * 10) / 10) + ' مليون جنيه';
+  }
+
+  renderSquad(msg){
+    if (!this.S.clubId) { this.show('home'); return; }
+    const squad = this.ensureSquad();
+    const body = $('#squad-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', `فريقك: ${CLUB_BY_ID[this.S.clubId].name}. الميزانية: ${this.moneyText(this.S.budget || 0)}.`));
+    const xi = squad.slice(0, 11), bench = squad.slice(11);
+    body.appendChild(el('h3', null, 'التشكيل الأساسي'));
+    const ul1 = el('ul', 'plain');
+    xi.forEach(p => ul1.appendChild(el('li', null, `${p.number}. ${p.name} — ${p.roleLabel} — ${p.rating}`)));
+    body.appendChild(ul1);
+    body.appendChild(el('h3', null, 'الدكة'));
+    const ul2 = el('ul', 'plain');
+    bench.forEach(p => ul2.appendChild(el('li', null, `${p.name} — ${p.roleLabel} — ${p.rating}`)));
+    body.appendChild(ul2);
+    const box = el('div', 'choices');
+    const mk = (label, fn) => { const b = el('button', 'big', label); b.type = 'button'; b.addEventListener('click', fn); box.appendChild(b); return b; };
+    mk('السوق: اشتري لاعب', () => this.renderMarket());
+    mk('بيع لاعب', () => this.renderSell());
+    bench.forEach((p, i) => mk(`خلّي ${p.name} أساسي`, () => {
+      let swap = squad.slice(0, 11).findIndex(x => x.role === p.role);
+      if (swap < 0) swap = 10;
+      const out = squad[swap];
+      squad[swap] = squad[11 + i];
+      squad[11 + i] = out;
+      L.save(this.S);
+      this.renderSquad(`تم. ${p.name} بقى أساسي مكان ${out.name}.`);
+    }));
+    body.appendChild(box);
+    this.show('squad', { focus: true });
+    this.narr.say(msg || `فريقي والسوق. الميزانية ${this.moneyText(this.S.budget || 0)}. ${xi.length} أساسي و${bench.length} على الدكة.`);
+  }
+
+  marketOffers(){
+    const mine = new Set(this.ensureSquad().map(p => p.name));
+    const pool = [];
+    for (const c of CLUBS){
+      if (c.id === this.S.clubId) continue;
+      for (const p of squadFor(c.id)) if (!mine.has(p.name)) pool.push({ ...p, club: c.short });
+    }
+    for (let i = pool.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    return pool.slice(0, 6);
+  }
+
+  renderMarket(){
+    const body = $('#squad-body');
+    body.innerHTML = '';
+    const offers = this.marketOffers();
+    body.appendChild(el('p', 'card', `الميزانية: ${this.moneyText(this.S.budget || 0)}. دي عروض النهاردة:`));
+    const box = el('div', 'choices');
+    offers.forEach(p => {
+      const price = this.playerPrice(p);
+      const b = el('button', 'big', `${p.name} — ${p.roleLabel} — تقييم ${p.rating} — من ${p.club} — ${this.moneyText(price)}`);
+      b.type = 'button';
+      b.disabled = price > (this.S.budget || 0);
+      b.addEventListener('click', () => {
+        if (price > (this.S.budget || 0)) return;
+        this.S.budget = (this.S.budget || 0) - price;
+        const squad = this.ensureSquad();
+        squad.push({ id: p.id, name: p.name, role: p.role, roleLabel: p.roleLabel, number: squad.length + 1, rating: p.rating, stamina: 100 });
+        this.S.transfers = this.S.transfers || [];
+        this.S.transfers.push({ in: p.name, out: null, price, when: Date.now() });
+        L.save(this.S);
+        this.renderSquad(`اشتريت ${p.name} من ${p.club} بـ${this.moneyText(price)}. بقى على الدكة.`);
+      });
+      box.appendChild(b);
+    });
+    body.appendChild(box);
+    const back = el('button', 'big secondary', 'رجوع لفريقي');
+    back.type = 'button'; back.addEventListener('click', () => this.renderSquad());
+    body.appendChild(back);
+    this.show('squad', { focus: true });
+    this.narr.say(`السوق. الميزانية ${this.moneyText(this.S.budget || 0)}. ${offers.length} عروض. دوس على اللاعب اللي عايزه.`);
+  }
+
+  renderSell(){
+    const squad = this.ensureSquad();
+    const body = $('#squad-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', `مين تبيعه؟ قيمته في السوق نص قيمته.`));
+    const box = el('div', 'choices');
+    squad.forEach((p, i) => {
+      const val = this.playerValue(p);
+      const b = el('button', 'big', `بيع ${p.name} — ${p.roleLabel} — ${this.moneyText(val)}`);
+      b.type = 'button';
+      b.disabled = squad.length <= 11;
+      b.addEventListener('click', () => {
+        if (this.S.squad.length <= 11) return;
+        this.S.squad.splice(i, 1);
+        this.S.budget = (this.S.budget || 0) + val;
+        this.S.transfers = this.S.transfers || [];
+        this.S.transfers.push({ in: null, out: p.name, price: val, when: Date.now() });
+        L.save(this.S);
+        this.renderSquad(`بعت ${p.name} بـ${this.moneyText(val)}.`);
+      });
+      box.appendChild(b);
+    });
+    body.appendChild(box);
+    const back = el('button', 'big secondary', 'رجوع لفريقي');
+    back.type = 'button'; back.addEventListener('click', () => this.renderSquad());
+    body.appendChild(back);
+    this.show('squad', { focus: true });
+    this.narr.say(`البيع. دوس على اللاعب اللي عايز تبيعه.`);
   }
 
   renderHome(){
