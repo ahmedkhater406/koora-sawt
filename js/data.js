@@ -125,11 +125,12 @@ export function objectiveFor(clubId){
   return { id: 'survive', text: 'الهروب من المراكز التلاتة الأخيرة' };
 }
 
-export function objectiveMet(id, pos){
+export function objectiveMet(id, pos, size = 12){
+  const n = size || 12;
   if (id === 'title') return pos === 1;
-  if (id === 'top4') return pos <= 4;
-  if (id === 'top8') return pos <= 8;
-  return pos <= 9;
+  if (id === 'top4') return pos <= Math.max(2, Math.round(n / 3));
+  if (id === 'top8') return pos <= Math.max(3, Math.round(n * 0.66));
+  return pos <= Math.max(1, n - 3);
 }
 
 export const COMPETITIONS = {
