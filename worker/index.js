@@ -86,15 +86,28 @@ export default {
       if (path === '/api/comp' && req.method === 'POST'){
         const b = await req.json();
         if (!b || !b.id) return json({ error: 'no id' }, 400);
+        // بنقرا الأسماء بأي شكل (camelCase أو snake_case) ونتأكد من المواعيد
+        const startsAt = Number(b.startsAt != null ? b.startsAt : b.starts_at) || 0;
+        const endsAt = Number(b.endsAt != null ? b.endsAt : b.ends_at) || 0;
+        const roundMs = Number(b.roundMs != null ? b.roundMs : b.round_ms) || 0;
+        const totalRounds = Number(b.totalRounds != null ? b.totalRounds : (b.total_rounds != null ? b.total_rounds : b.rounds)) || 0;
+        const round = Number(b.round) || 1;
+        if (roundMs <= 0 || totalRounds <= 0){
+          return json({ error: 'bad timing', need: 'round_ms > 0 و total_rounds > 0', got: { roundMs, totalRounds } }, 400);
+        }
+        if (startsAt <= 0) return json({ error: 'bad timing', need: 'starts_at' }, 400);
         await env.DB.prepare(`INSERT INTO comps (id, kind, name, seed, starts_at, ends_at, round, total_rounds, round_ms, updated_at)
           VALUES (?,?,?,?,?,?,?,?,?,?)
-          ON CONFLICT(id) DO UPDATE SET round = MIN(comps.round, excluded.round), updated_at = excluded.updated_at`)
-          .bind(b.id, b.kind || '', b.name || '', b.seed || 0, b.startsAt || 0, b.endsAt || 0, b.round || 1, b.totalRounds || 1, b.roundMs || 0, Date.now()).run();
+          ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at,
+            total_rounds = excluded.total_rounds, round_ms = excluded.round_ms,
+            round = MIN(comps.round, excluded.round), updated_at = excluded.updated_at`)
+          .bind(b.id, b.kind || '', b.name || '', Number(b.seed) || 0, startsAt, endsAt, round, totalRounds, roundMs, Date.now()).run();
         for (const f of (b.fixtures || [])){
+          if (!f || !f.home || !f.away) continue;
           await env.DB.prepare('INSERT OR IGNORE INTO fixtures (comp_id, round, idx, home, away) VALUES (?,?,?,?,?)')
-            .bind(b.id, f.round, f.idx, f.home, f.away).run();
+            .bind(b.id, Number(f.round) || 1, Number(f.idx) || 0, f.home, f.away).run();
         }
-        return json({ ok: true });
+        return json({ ok: true, stored: { startsAt, endsAt, roundMs, totalRounds, round } });
       }
       if (path === '/api/result' && req.method === 'POST'){
         const b = await req.json();
