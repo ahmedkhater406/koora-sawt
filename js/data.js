@@ -52,6 +52,7 @@ const squadCache = new Map();
 // عشان نفس اللاعب يفضل بنفس الاسم في كل ماتش مهما كان ترتيب الفريقين.
 function buildSquad(club){
   const r = rng(1000 + TEAMS.findIndex(c => c.id === club.id) * 977);
+  usedNames.clear();
   const pool = club.region ? NAME_POOLS[club.region] || NAME_POOLS.arab : null;
   const players = [];
   let num = 1;
@@ -92,12 +93,14 @@ function buildSquad(club){
   return out;
 }
 
+// كل فريق بيتبني أول ما يحتاجه بس (أسرع بكتير على الموبايل)
 export function squadFor(clubId){
-  if (!squadCache.size){
-    usedNames.clear();
-    for (const c of TEAMS) squadCache.set(c.id, buildSquad(c));
-  }
-  return squadCache.get(clubId) || [];
+  if (squadCache.has(clubId)) return squadCache.get(clubId) || [];
+  const team = TEAMS.find(c => c.id === clubId);
+  if (!team) return [];
+  const built = buildSquad(team);
+  squadCache.set(clubId, built);
+  return built;
 }
 
 // التشكيل الأساسي: حارس + 4 دفاع + 4 وسط + 2 هجوم
