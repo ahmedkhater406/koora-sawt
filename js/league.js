@@ -30,7 +30,14 @@ export function defaultState(){
     bids: [],
     training: { lastRound: 0, sessions: 0 },
     roundsSeen: 1,
-    savedAt: null
+    savedAt: null,
+    fans: 60,
+    boardRel: 60,
+    academy: [],
+    trophies: [],
+    daily: null,
+    attendance: 0,
+    ticketIncome: 0
   };
 }
 
@@ -81,8 +88,9 @@ function roundRobin(ids){
 }
 
 // كل بطولة ليها مدة: الموسم 7 أيام، ونسخة الكأس يومين
-export const SEASON_MS = 7 * 24 * 60 * 60 * 1000;
-export const CUP_MS = 2 * 24 * 60 * 60 * 1000;
+// البطولات قصيرة عشان اليوم يبقى فيه أكتر من بطولة
+export const SEASON_MS = 5 * 60 * 60 * 1000;
+export const CUP_MS = 2 * 60 * 60 * 1000;
 
 export function timeLeftText(ms){
   if (!(ms > 0)) return 'خلص وقتها';
@@ -136,6 +144,20 @@ export function autoAdvanceLeague(league, clubId){
   return out;
 }
 
+// بداية نافذة الجولة: من اللحظة دي الماتش متاح وبيبدأ لوحده
+export function roundStartAt(league, round){
+  if (!league || !league.startsAt) return null;
+  const ms = league.roundMs || Math.floor((league.endsAt - league.startsAt) / Math.max(1, league.totalRounds));
+  return league.startsAt + (Math.max(1, round) - 1) * ms;
+}
+
+export function cupStageStartAt(cup){
+  if (!cup || !cup.startsAt) return null;
+  const stages = cup.format === 'four' ? 2 : 3;
+  const ms = cup.stageMs || Math.floor((cup.endsAt - cup.startsAt) / stages);
+  return cup.startsAt + (cup.stageIndex || 0) * ms;
+}
+
 export function cupStageDue(cup){
   if (!cup || !cup.startsAt || !cup.endsAt) return null;
   const stages = cup.format === 'four' ? 2 : 3;
@@ -179,10 +201,10 @@ export function finalizeCup(cup){
 
 // الدوري نفسه بيتغيّر: كل موسم دوري باسم وشكل مختلف
 export const LEAGUE_EDITIONS = [
-  { id: 'premier', name: 'دوري المكفوفين الممتاز', note: 'أقوى 8 أندية، وكل ماتش صعب', size: 8, days: 6, pick: 'top' },
-  { id: 'friendly', name: 'الدوري الودي الممتاز', note: 'كل الأندية الـ12، موسم طويل', size: 12, days: 8, pick: 'all' },
-  { id: 'rising', name: 'دوري الصاعدين', note: '8 أندية من النص لتحت، فرصة للصعود', size: 8, days: 6, pick: 'bottom' },
-  { id: 'elite', name: 'دوري النخبة', note: '6 أندية بس، وكل نقطة بتحسب', size: 6, days: 5, pick: 'top' }
+  { id: 'premier', name: 'دوري المكفوفين الممتاز', note: 'أقوى 8 أندية، وكل ماتش صعب', size: 8, hours: 5, pick: 'top' },
+  { id: 'friendly', name: 'الدوري الودي الممتاز', note: 'كل الأندية الـ12، وموسم طويل', size: 12, hours: 6, pick: 'all' },
+  { id: 'rising', name: 'دوري الصاعدين', note: '8 أندية من النص لتحت، فرصة للصعود', size: 8, hours: 5, pick: 'bottom' },
+  { id: 'elite', name: 'دوري النخبة', note: '6 أندية بس، وكل نقطة بتحسب', size: 6, hours: 4, pick: 'top' }
 ];
 
 export function nextLeagueEdition(prev){
@@ -215,8 +237,8 @@ export function newLeague(clubId, editionId){
   return {
     season: 1, round: 1, fixtures, totalRounds: first.length * 2,
     clubs: ids, editionId: ed.id, name: ed.name, note: ed.note,
-    startsAt: now, endsAt: now + (ed.days || 7) * 24 * 60 * 60 * 1000,
-    roundMs: Math.floor(((ed.days || 7) * 24 * 60 * 60 * 1000) / (first.length * 2))
+    startsAt: now, endsAt: now + (ed.hours || 5) * 60 * 60 * 1000,
+    roundMs: Math.floor(((ed.hours || 5) * 60 * 60 * 1000) / (first.length * 2))
   };
 }
 
