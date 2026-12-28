@@ -140,10 +140,13 @@ export function installMatchUI(Game){
   };
 
   Game.prototype.matchSquad = function(){
-    const sq = this.ensureSquad();
+    const sq = CAREER.ensurePlayers(this.S);
     const un = CAREER.unsettledNames(this.S);
-    if (!un.length) return sq;
-    return sq.map(p => un.includes(p.name) ? { ...p, rating: Math.max(40, p.rating - 6) } : p);
+    return sq.map(p => {
+      let r = CAREER.effectiveRating(p);
+      if (un.includes(p.name)) r = Math.max(40, r - 6);
+      return { ...p, rating: r };
+    });
   };
 
   Game.prototype.saveMatch = function(){
@@ -312,7 +315,7 @@ export function installMatchUI(Game){
     const pend = this.pending;
     const r = this.M.choose(id);
     if (pend && pend.type === 'injury' && this.S.clubId){
-      const n = CAREER.addInjury(this.S, pend.player, this.S.clubId, 1 + Math.round(Math.random()));
+      const n = CAREER.addInjury(this.S, pend.player, this.S.clubId, 1 + Math.floor(Math.random() * 3));
       L.save(this.S);
       this.narr.say(`${pend.player} اتصاب، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
     }
@@ -569,9 +572,9 @@ export function installMatchUI(Game){
       const pool = meSide.xi.filter(p => !outAlready.includes(p.name));
       if (pool.length){
         const hurt = pool[Math.floor(Math.random() * pool.length)];
-        const n = CAREER.addInjury(this.S, hurt.name, this.S.clubId, 1 + Math.round(Math.random() * 2));
+        const n = CAREER.addInjury(this.S, hurt.name, this.S.clubId, 1 + Math.floor(Math.random() * 4));
         L.save(this.S);
-        await this.narr.say(`${hurt.name} اتصاب في الماتش، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
+        await this.narr.say(`${hurt.name} اتصاب${n >= 3 ? ' إصابة قوية' : ''} في الماتش، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
       }
     }
     L.save(this.S);
@@ -642,6 +645,8 @@ export function installMatchUI(Game){
         : `خسارة، وخدت ${this.moneyText(reward)} تشجيعي عشان كمّلت.`);
     for (const b of newBadges) await this.narr.say(`جايزة جديدة: ${b}!`);
 
+    // لياقة اللاعيبة بعد الماتش
+    try { CAREER.afterMatchFitness(this.S, meSide.xi.map(p => p.name)); L.save(this.S); } catch(e){}
     // مزاج الجمهور بيتحرك مع النتايج
     const fanDelta = wonMatch ? (Math.abs(sh - sa) >= 3 ? 6 : 3) : (drewMatch ? 0 : -4);
     this.S.fans = Math.max(0, Math.min(100, (this.S.fans || 60) + fanDelta));
