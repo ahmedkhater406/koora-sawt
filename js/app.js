@@ -16,6 +16,15 @@ window.koora = { game, sound, narrator };   // للتجربة من الكونس�
 document.addEventListener('pointerdown', () => { narrator.warmup(); sound.unlock(); }, { once: true, passive: true });
 document.addEventListener('keydown', () => { narrator.warmup(); sound.unlock(); }, { once: true });
 
+// تسجيل السيرفس وركر: اللعبة تفتح بسرعة وتشتغل من غير نت
+try {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+} catch(e){}
+
 // أول حاجة: نضمن إن أول شاشة بتتكلم، وإن أي مشكلة تبان بالصوت مش بس في الكونسول
 function announceFallback(text){
   try {
