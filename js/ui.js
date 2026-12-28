@@ -1,10 +1,11 @@
 // الشاشات وربط كل حاجة ببعضها.
-import { CLUBS, CLUB_BY_ID, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby, squadFor, startingEleven } from './data.js';
+import { CLUBS, CLUB_BY_ID, CLUB_TEAMS, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby, squadFor, startingEleven } from './data.js';
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
+import * as INTL from './intl.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -63,6 +64,14 @@ export class Game {
     $('#btn-bids-back').addEventListener('click', () => this.show('home'));
     $('#btn-career').addEventListener('click', () => this.renderCareer());
     $('#btn-career-back').addEventListener('click', () => this.show('home'));
+    $('#btn-nation').addEventListener('click', () => this.renderNation());
+    $('#btn-nation-back').addEventListener('click', () => this.show('home'));
+    $('#btn-nation-intl').addEventListener('click', () => this.renderIntl());
+    $('#btn-nation-callup').addEventListener('click', () => this.renderCallup());
+    $('#btn-nation-play').addEventListener('click', () => this.playIntlMatch(false));
+    $('#btn-intl-play').addEventListener('click', () => this.playIntlMatch(false));
+    $('#btn-intl-back').addEventListener('click', () => this.show('home'));
+    $('#btn-callup-back').addEventListener('click', () => this.renderNation());
     $('#btn-academy').addEventListener('click', () => this.renderAcademy());
     $('#btn-academy-back').addEventListener('click', () => this.show('home'));
     $('#btn-trophies').addEventListener('click', () => this.renderTrophies());
@@ -148,6 +157,9 @@ export class Game {
 
   // ---------- البطولات اللي بتشتغل لوحدها ----------
   openMatchDue(){
+    if (this.M && this.mode === 'intl' && this.fixture){
+      return { due: this.S.intl ? INTL.intlDueAt(this.S.intl) : null, live: true };
+    }
     if (this.M && (this.mode === 'league' || this.mode === 'cup') && this.fixture){
       const due = this.mode === 'league' && this.S.league
         ? L.roundDueAt(this.S.league, this.fixture.round || this.S.league.round)
@@ -161,6 +173,8 @@ export class Game {
       due = L.roundDueAt(this.S.league, saved.fixture.round);
     } else if (saved.mode === 'cup' && this.S.cup){
       due = L.cupStageDue(this.S.cup);
+    } else if (saved.mode === 'intl' && this.S.intl){
+      due = INTL.intlDueAt(this.S.intl);
     }
     return { due, saved };
   }
@@ -180,6 +194,18 @@ export class Game {
           L.finishRound(this.S.league, this.S.clubId);
           this.pushEvent(`الجولة ${round} (وقت خلص): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
           line = `وقت الجولة خلص والماتش كان لسه شغال، فالنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}.`;
+        } else if (this.mode === 'intl' && this.fixture && this.S.intl){
+          const intl = this.S.intl;
+          this.fixture.hs = sh; this.fixture.as = sa;
+          const me = m.userSide;
+          if (intl.format === 'knockout'){
+            const level = sh === sa;
+            this.fixture.winner = level ? (me === 0 ? this.fixture.away : this.fixture.home) : (sh > sa ? this.fixture.home : this.fixture.away);
+          }
+          if (intl.format === 'league') intl.round++;
+          if (intl.format === 'single') intl.done = true;
+          this.pushEvent(`${intl.name} (وقت خلص): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+          line = `وقت نافذة ماتش المنتخب خلص والماتش كان لسه شغال، فالنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}.`;
         } else if (this.mode === 'cup' && this.fixture && this.S.cup){
           this.fixture.hs = sh; this.fixture.as = sa;
           const me = m.userSide;
@@ -214,6 +240,21 @@ export class Game {
           this.pushEvent(`الجولة ${saved.fixture.round} (وقت خلص): ${sc[0]} - ${sc[1]}`);
         }
         line = `الماتش اللي كان متساب اتقفل بالنتيجة اللي وصلها: ${sc[0]} مقابل ${sc[1]}.`;
+      } else if (saved.mode === 'intl' && saved.fixture && this.S.intl){
+        const intl = this.S.intl;
+        const target = intl.format === 'knockout'
+          ? intl.ties.find(t => t.stage === saved.fixture.stage && t.home === saved.fixture.home && t.away === saved.fixture.away && !t.winner)
+          : intl.fixtures.find(f => f.round === saved.fixture.round && f.home === saved.fixture.home && f.away === saved.fixture.away);
+        if (target){
+          target.hs = sc[0]; target.as = sc[1];
+          if (intl.format === 'knockout'){
+            const level = sc[0] === sc[1];
+            target.winner = level ? (saved.userSide === 0 ? target.away : target.home) : (sc[0] > sc[1] ? target.home : target.away);
+          }
+          if (intl.format === 'league') intl.round++;
+          if (intl.format === 'single') intl.done = true;
+        }
+        line = `ماتش المنتخب اللي كان متساب اتقفل بالنتيجة اللي وصلها: ${sc[0]} مقابل ${sc[1]}.`;
       } else if (saved.mode === 'cup' && saved.fixture && this.S.cup){
         const tie = this.S.cup.ties.find(t => t.stage === saved.fixture.stage && t.home === saved.fixture.home && t.away === saved.fixture.away && !t.winner);
         if (tie){
@@ -316,6 +357,7 @@ export class Game {
         });
       }
     }
+    news.push(...this.catchUpIntl());
     if (sync.delta > 0 && this.S.clubId){
       const bid = CAREER.maybeBid(this.S, this.ensureSquad(), this.S.clubId);
       if (bid){
@@ -335,7 +377,7 @@ export class Game {
       const sid = scr ? scr.id : '';
       if (!matchOpen && sid === 'screen-home') this.renderHome();
     }
-    if (!matchOpen) this.autoStartDue();
+    if (!matchOpen && !this.autoStartDue()) this.autoStartIntl();
   }
 
   // ---------- اختيار الفريق ----------
@@ -509,7 +551,7 @@ export class Game {
   marketOffers(){
     const mine = new Set(this.ensureSquad().map(p => p.name));
     const pool = [];
-    for (const c of CLUBS){
+    for (const c of CLUB_TEAMS){
       if (c.id === this.S.clubId) continue;
       for (const p of squadFor(c.id)) if (!mine.has(p.name)) pool.push({ ...p, club: c.short });
     }
@@ -635,6 +677,14 @@ export class Game {
     const ac = (this.S.academy || []).length;
     if (ac) extra += ` وفي ${ac} مواهب في الأكاديمية.`;
     extra += ' ' + EXTRAS.dailyText(this.S);
+    this.ensureNation();
+    const intlFx = this.S.intl ? INTL.intlUserFixture(this.S.intl) : null;
+    if (intlFx){
+      const oppId = intlFx.home === INTL.EGYPT ? intlFx.away : intlFx.home;
+      extra += ` ومع منتخب مصر فيه ${this.S.intl.name} ضد ${INTL.nationName(oppId)}.`;
+    }
+    const nb = $('#btn-nation');
+    if (nb) nb.textContent = intlFx ? `منتخب مصر (ضد ${INTL.nationShort(intlFx.home === INTL.EGYPT ? intlFx.away : intlFx.home)})` : 'منتخب مصر';
     const tr = (this.S.trophies || []).length;
     if (tr) extra += ` عندك ${tr} بطولات في الخزانة.`;
     const ab = $('#btn-academy');
@@ -949,6 +999,230 @@ export class Game {
     this.narr.say(`ماتشات الجولة ${round} على الشاشة.`);
   }
 
+  // ---------- منتخب مصر ----------
+  ensureNation(){
+    if (!this.S.nationSquad || !this.S.nationSquad.length) this.S.nationSquad = INTL.buildNationSquad();
+    if (!this.S.intl) this.S.intl = INTL.newIntlQualifiers();
+    if (!this.S.intlHistory) this.S.intlHistory = [];
+    return this.S.nationSquad;
+  }
+
+  intlLineFor(n){
+    const short = (id) => INTL.nationShort(id);
+    if (n.kind === 'round'){
+      if (!n.mine) return `الجولة ${n.round} في التصفيات خلصت لوحدها.`;
+      const gf = n.mine.home === INTL.EGYPT ? n.mine.hs : n.mine.as;
+      const ga = n.mine.home === INTL.EGYPT ? n.mine.as : n.mine.hs;
+      const opp = n.mine.home === INTL.EGYPT ? n.mine.away : n.mine.home;
+      const res = gf > ga ? 'كسبنا' : gf < ga ? 'خسرنا' : 'تعادلنا';
+      return `الجولة ${n.round} في تصفيات كأس العالم اتحسبت لوحدها: مصر ${gf} مقابل ${ga} ${short(opp)}، ${res}.`;
+    }
+    if (n.kind === 'qualifiersEnd'){
+      return `التصفيات خلصت، ومصر في المركز ${n.pos}${n.qualified ? '، والصعود لكأس العالم!' : '، وما اتأهلناش.'}`;
+    }
+    if (n.kind === 'stage'){
+      if (!n.mine) return `${n.stage} في كأس العالم خلص لوحده.`;
+      const opp = n.mine.home === INTL.EGYPT ? n.mine.away : n.mine.home;
+      const gf = n.mine.home === INTL.EGYPT ? n.mine.hs : n.mine.as;
+      const ga = n.mine.home === INTL.EGYPT ? n.mine.as : n.mine.hs;
+      const won = n.mine.winner === INTL.EGYPT;
+      return `${n.stage} في كأس العالم اتحسب لوحده: مصر ${gf} مقابل ${ga} ${short(opp)}، ${won ? 'وكملنا' : 'وخرجنا'}.`;
+    }
+    if (n.kind === 'cupEnd'){
+      if (n.champion === INTL.EGYPT) return 'مصر بطل العالم! كأس العالم في خزانة البطولات.';
+      return `كأس العالم خلص، والبطل ${short(n.champion)}.`;
+    }
+    if (n.kind === 'friendlyEnd'){
+      const f = n.fixture;
+      if (!f) return 'الماتش الودي الدولي خلص.';
+      const opp = f.home === INTL.EGYPT ? f.away : f.home;
+      const gf = f.home === INTL.EGYPT ? f.hs : f.as;
+      const ga = f.home === INTL.EGYPT ? f.as : f.hs;
+      return `الودي الدولي اتحسب لوحده: مصر ${gf} مقابل ${ga} ${short(opp)}.`;
+    }
+    return '';
+  }
+
+  catchUpIntl(){
+    this.ensureNation();
+    const intl = this.S.intl;
+    if (!intl) return [];
+    const news = INTL.autoAdvanceIntl(intl);
+    const lines = news.map(n => this.intlLineFor(n)).filter(Boolean);
+    const cupEnd = news.find(n => n.kind === 'cupEnd');
+    if (cupEnd && cupEnd.champion === INTL.EGYPT){
+      EXTRAS.addTrophy(this.S, 'كأس العالم', 'منتخب', 'بطل العالم مع منتخب مصر');
+      try { this.sound.goal(); } catch(e){}
+    }
+    if (intl.done){
+      this.S.intlHistory.push({
+        name: intl.name,
+        result: intl.kind === 'worldcup' ? (intl.champion === INTL.EGYPT ? 'بطل' : 'خروج') : intl.kind === 'qualifiers' ? (intl.qualified ? 'صعود' : 'ما اتأهلناش') : 'خلص',
+        when: Date.now()
+      });
+      const next = intl.kind === 'worldcup' ? INTL.newIntlQualifiers() : intl.kind === 'qualifiers' ? (intl.qualified ? INTL.newIntlWorldCup() : INTL.newIntlFriendly()) : INTL.newIntlQualifiers();
+      this.S.intl = next;
+      lines.push(`البطولة الدولية اللي بعدها بدأت على طول: ${next.name}.`);
+    }
+    L.save(this.S);
+    return lines;
+  }
+
+  playIntlMatch(simulate){
+    this.ensureNation();
+    const intl = this.S.intl;
+    if (!intl || intl.done) return;
+    const fx = INTL.intlUserFixture(intl);
+    if (!fx) return;
+    const userIsHome = fx.home === INTL.EGYPT;
+    if (simulate){
+      const r = quickSim(fx.home, fx.away);
+      fx.hs = r.home; fx.as = r.away;
+      if (intl.format === 'knockout') fx.winner = fx.hs >= fx.as ? fx.home : fx.away;
+      if (intl.format === 'league') intl.round++;
+      if (intl.format === 'single') intl.done = true;
+      if (intl.format === 'league' && intl.round > intl.totalRounds){ intl.done = true; intl.finalPos = INTL.intlTable(intl).findIndex(r => r.id === INTL.EGYPT) + 1; intl.qualified = intl.finalPos <= 2; }
+      L.save(this.S);
+      const lines = this.catchUpIntl();
+      this.renderIntl();
+      lines.forEach(l => this.narr.say(l));
+      return;
+    }
+    this.kind = 'intl';
+    this.startMatch(fx.home, fx.away, userIsHome ? 0 : 1, 'intl', fx);
+  }
+
+  renderNation(){
+    const squad = this.ensureNation();
+    const body = $('#nation-body');
+    body.innerHTML = '';
+    const rating = INTL.squadRating(squad);
+    body.appendChild(el('p', 'card', `منتخب مصر (الفراعنة). تقييم التشكيلة ${rating}. المدرب ${INTL.nationOf(INTL.EGYPT).coach}.`));
+    const pairs = INTL.rivalPairs(squad);
+    if (pairs.length){
+      const p = pairs[0];
+      body.appendChild(el('p', null, `في التشكيلة غريمان بقوا زمايل: ${p.a.name} من ${p.clubA} و${p.b.name} من ${p.clubB}.`));
+    }
+    body.appendChild(el('p', null, `المنتخب متجمّع من: ${INTL.clubMixLine(squad)}.`));
+    const ul = el('ul', 'plain');
+    squad.forEach(p => ul.appendChild(el('li', null, `${p.number}. ${p.name} — ${p.roleLabel} — ${p.rating} — من ${p.fromClubShort}`)));
+    body.appendChild(ul);
+    const intl = this.S.intl;
+    const fx = intl ? INTL.intlUserFixture(intl) : null;
+    if (fx){
+      const opp = fx.home === INTL.EGYPT ? fx.away : fx.home;
+      const due = INTL.intlDueAt(intl);
+      body.appendChild(el('p', 'card', `${intl.name}. ماتشك الجاي مع ${INTL.nationName(opp)}${due ? `، معاده ${L.endsText(due)} وفاضل ${L.timeLeftText(due - Date.now())}` : ''}.`));
+    }
+    this.show('nation', { focus: true });
+    const pairLine = pairs.length ? ` غريمان في فريق واحد: ${pairs[0].a.name} من ${pairs[0].clubA} و${pairs[0].b.name} من ${pairs[0].clubB}.` : '';
+    this.narr.say(`منتخب مصر. تقييم التشكيلة ${rating}. ${INTL.clubMixLine(squad)}.${pairLine}${fx ? ` ماتشك الجاي مع ${INTL.nationName(fx.home === INTL.EGYPT ? fx.away : fx.home)}.` : ''}`);
+  }
+
+  renderIntl(){
+    this.ensureNation();
+    const intl = this.S.intl;
+    const body = $('#intl-body');
+    body.innerHTML = '';
+    if (!intl){ this.show('intl'); return; }
+    body.appendChild(el('h3', null, intl.name));
+    const fx = INTL.intlUserFixture(intl);
+    if (fx){
+      const opp = fx.home === INTL.EGYPT ? fx.away : fx.home;
+      const due = INTL.intlDueAt(intl);
+      const start = INTL.intlStartAt(intl);
+      body.appendChild(el('p', 'card', `ماتشك الجاي مع ${INTL.nationName(opp)}${due ? ` — معاده ${L.endsText(due)}، وفاضل ${L.timeLeftText(due - Date.now())}` : ''}.`));
+      if (start) body.appendChild(el('p', null, `النافذة بتفتح ${L.endsText(start)}، والماتش بيبدأ لوحده.`));
+    } else {
+      body.appendChild(el('p', 'card', 'مفيش ماتش ليك في البطولة دي دلوقتي. البطولة بتكمل لوحدها.'));
+    }
+    if (intl.format === 'league'){
+      const t = INTL.intlTable(intl);
+      const ul = el('ul', 'plain');
+      t.forEach((r, i) => ul.appendChild(el('li', null, `${i + 1}. ${r.name} — ${r.pts} نقطة من ${r.p} ماتش`)));
+      body.appendChild(el('h3', null, `ترتيب المجموعة — الجولة ${Math.min(intl.round, intl.totalRounds)} من ${intl.totalRounds}`));
+      body.appendChild(ul);
+    } else if (intl.format === 'knockout'){
+      const ul = el('ul', 'plain');
+      intl.ties.filter(t => t.stage === intl.stage).forEach(t => {
+        ul.appendChild(el('li', null, `${INTL.nationShort(t.home)} ${t.hs == null ? '-' : t.hs} / ${t.as == null ? '-' : t.as} ${INTL.nationShort(t.away)}`));
+      });
+      body.appendChild(el('h3', null, intl.stage));
+      body.appendChild(ul);
+    }
+    if (this.S.intlHistory && this.S.intlHistory.length){
+      const ul = el('ul', 'plain');
+      this.S.intlHistory.slice(-4).reverse().forEach(h => ul.appendChild(el('li', null, `${h.name}: ${h.result}`)));
+      body.appendChild(el('h3', null, 'آخر البطولات الدولية'));
+      body.appendChild(ul);
+    }
+    this.show('intl', { focus: true });
+    const lines = [`${intl.name}.`];
+    if (fx) lines.push(`ماتشك الجاي مع ${INTL.nationName(fx.home === INTL.EGYPT ? fx.away : fx.home)}، وبيبدأ لوحده في معاده.`);
+    if (intl.format === 'league'){
+      const t = INTL.intlTable(intl);
+      const pos = t.findIndex(r => r.id === INTL.EGYPT) + 1;
+      lines.push(`مصر في المركز ${pos} في المجموعة بـ${t[pos - 1] ? t[pos - 1].pts : 0} نقطة.`);
+    }
+    lines.forEach(l => this.narr.say(l));
+  }
+
+  renderCallup(msg){
+    const squad = this.ensureNation();
+    const body = $('#callup-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', `التشكيلة الحالية ${squad.length} لاعب، تقييمها ${INTL.squadRating(squad)}. أي لاعب في الدوري متاح للمنتخب، حتى من غريم فريقك.`));
+    const box1 = el('div', 'choices');
+    squad.forEach(p => {
+      const b = el('button', 'big secondary', `استبعد ${p.name} — ${p.roleLabel} — ${p.rating} — ${p.fromClubShort}`);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        if (this.S.nationSquad.length <= 11) { this.renderCallup('مينفعش تقل عن 11 لاعب.'); return; }
+        this.S.nationSquad = this.S.nationSquad.filter(x => x.id !== p.id);
+        L.save(this.S);
+        this.renderCallup(`استبعدت ${p.name} من المنتخب.`);
+      });
+      box1.appendChild(b);
+    });
+    body.appendChild(box1);
+    const inSquad = new Set(squad.map(p => p.id));
+    const pool = INTL.callUpPool().filter(p => !inSquad.has(p.id)).slice(0, 24);
+    body.appendChild(el('h3', null, 'لاعيبة متاحة للاستدعاء'));
+    const box2 = el('div', 'choices');
+    pool.forEach(p => {
+      const b = el('button', 'big', `استدعي ${p.name} — ${p.roleLabel} — ${p.rating} — من ${p.fromClubShort}`);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        this.S.nationSquad = this.S.nationSquad.concat([{ ...p, number: this.S.nationSquad.length + 1 }]);
+        L.save(this.S);
+        this.renderCallup(`استدعيت ${p.name} من ${p.fromClubShort} للمنتخب.`);
+      });
+      box2.appendChild(b);
+    });
+    body.appendChild(box2);
+    this.show('callup', { focus: true });
+    this.narr.say(msg || `استدعاء لاعيبة المنتخب. التشكيلة ${squad.length} لاعب. اختار مين يستبعد ومين يتستدعى.`);
+  }
+
+  autoStartIntl(){
+    if (this.M || this.busy || this.overlay || this._settling) return false;
+    if (this.S.match && this.S.match.state) return false;
+    const scr = document.querySelector('.screen:not([hidden])');
+    const sid = scr ? scr.id : '';
+    if (sid !== 'screen-home' && sid !== 'screen-nation' && sid !== 'screen-intl') return false;
+    const intl = this.S.intl;
+    if (!intl || intl.done) return false;
+    const fx = INTL.intlUserFixture(intl);
+    const start = INTL.intlStartAt(intl);
+    const due = INTL.intlDueAt(intl);
+    if (fx && fx.hs === null && start && Date.now() >= start && (!due || Date.now() < due)){
+      this.narr.say('ماتش المنتخب بدأ لوحده في ميعاده.');
+      this.playIntlMatch(false);
+      return true;
+    }
+    return false;
+  }
+
   // ---------- أكاديمية الشباب ----------
   renderAcademy(msg){
     EXTRAS.ensure(this.S);
@@ -1154,7 +1428,8 @@ export class Game {
   }
 
   startFriendly(){
-    const others = CLUBS.filter(c => c.id !== this.S.clubId);
+    const pool = Math.random() < 0.35 ? CLUB_TEAMS : CLUBS;
+    const others = pool.filter(c => c.id !== this.S.clubId);
     const opp = others[Math.floor(Math.random() * others.length)].id;
     const userIsHome = Math.random() < 0.5;
     if (userIsHome) this.startMatch(this.S.clubId, opp, 0, 'friendly', null);
