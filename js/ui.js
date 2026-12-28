@@ -137,7 +137,7 @@ export class Game {
   async chooseClub(id){
     const isNew = this.S.clubId !== id;
     this.S.clubId = id;
-    if (!this.S.league || isNew){ this.S.league = L.newLeague(); this.S.cup = L.newCup(id); }
+    if (!this.S.league || isNew){ this.S.league = L.newLeague(id); this.S.cup = L.newCup(id); }
     L.save(this.S);
     await this.sound.unlock();
     this.show('home');
@@ -199,7 +199,7 @@ export class Game {
   openLeague(kind){
     this.kind = kind;
     if (kind === 'cup' && !this.S.cup) this.S.cup = L.newCup(this.S.clubId);
-    if (kind === 'league' && !this.S.league) this.S.league = L.newLeague();
+    if (kind === 'league' && !this.S.league) this.S.league = L.newLeague(this.S.clubId);
     this.renderLeague();
   }
 
@@ -240,14 +240,14 @@ export class Game {
         const pos = t.findIndex(r => r.id === this.S.clubId) + 1;
         const mine = t.find(r => r.id === this.S.clubId);
         const obj = objectiveFor(this.S.clubId);
-        const met = objectiveMet(obj.id, pos);
+        const met = objectiveMet(obj.id, pos, t.length);
         if (!lg.settled){
           lg.settled = true;
           if (!this.S.seasons) this.S.seasons = [];
           this.S.seasons.push({ season: this.S.seasons.length + 1, pos, pts: mine ? mine.pts : 0, champion: t[0].name, met });
         }
-        seasonNews = { champion: t[0].name, pos, mine, obj, met };
-        this.S.league = L.newLeague();
+        seasonNews = { champion: t[0].name, pos, mine, obj, met, size: t.length, name: lg.name || 'الدوري' };
+        this.S.league = L.newLeague(this.S.clubId, L.nextLeagueEdition(lg));
         L.save(this.S);
       }
     }
@@ -255,7 +255,7 @@ export class Game {
     const cup = this.S.cup;
     const h = el('h3', null, isCup
       ? (cup && cup.name ? cup.name : 'كأس النيل')
-      : `الدوري — الجولة ${Math.min(this.S.league.round, this.S.league.totalRounds)} من ${this.S.league.totalRounds}`);
+      : `${this.S.league.name || 'الدوري'} — الجولة ${Math.min(this.S.league.round, this.S.league.totalRounds)} من ${this.S.league.totalRounds}`);
     body.appendChild(h);
 
     if (isCup){
@@ -340,7 +340,7 @@ export class Game {
         try { this.sound.knock(); } catch(e){}
         this.narr.say(C.chairVerdict(CLUB_BY_ID[this.S.clubId].short, seasonNews.met, seasonNews.pos, seasonNews.obj.text), { pitch: 0.62, rate: 0.92 });
       }
-      this.narr.say(`موسم جديد بدأ على طول. هدف مجلس الإدارة: ${objectiveFor(this.S.clubId).text}.`);
+      this.narr.say(`موسم جديد بدأ على طول: ${this.S.league.name}. ${this.S.league.note}. ${this.S.league.clubs ? this.S.league.clubs.length : 12} فرق. هدف مجلس الإدارة: ${objectiveFor(this.S.clubId).text}.`);
     } else {
       const cd = isCup && cup && cup.endsAt
         ? ` وقت النسخة بيخلص بعد ${L.timeLeftText(cup.endsAt - Date.now())}.`
