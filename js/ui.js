@@ -1577,7 +1577,7 @@ export class Game {
 
   // ---------- الإنجازات والسجلات ----------
   renderRecords(){
-    const lines = EXTRAS.recordsLines(this.S);
+    const lines = EXTRAS.recordsLines(this.S).concat(EXTRAS.h2hLines(this.S, (id) => (CLUB_BY_ID[id] ? CLUB_BY_ID[id].name : id), 6));
     const body = $('#records-body');
     body.innerHTML = '';
     body.appendChild(el('p', 'card', 'إنجازاتك وسجلاتك في المسيرة كلها.'));
