@@ -284,7 +284,7 @@ export class Match {
         { id: 'sub-injured', label: `بدّل ${name}` },
         { id: 'keep-injured', label: 'يكمّل لحد ما نقدر' }
       ] };
-      return { beats: [{ line: C.injury(name), sound: 'whistle' }], pending: this.pending };
+      return { beats: [{ line: C.injury(name), sound: 'injuryHush' }], pending: this.pending };
     }
     if (this.possession === this.userSide){
       const me = this.sides[this.userSide];
@@ -341,7 +341,7 @@ export class Match {
     if (pend.type === 'counter') return this._counter(actionId);
     if (pend.type === 'injury'){
       if (actionId === 'sub-injured') return { beats: [], pending: null, openLineup: true };
-      return { beats: [{ line: C.injuryStay(pend.player) }], pending: null };
+      return { beats: [{ line: C.injuryStay(pend.player), sound: 'injuryHush' }], pending: null };
     }
     return { beats: [], pending: null };
   }
@@ -447,7 +447,7 @@ export class Match {
 
     if (r < p){
       if (rnd() < 0.09){
-        beats.push({ line: C.varCheck(), sound: 'ooh', pause: 600 });
+        beats.push({ line: C.varCheck(), sound: 'varDrone', pause: 600 });
         if (rnd() < 0.45){
           beats.push({ line: C.varNoGoal(this.nm(shooter)), sound: 'boo', pause: 900 });
           this._flip(opp, 0);
@@ -763,7 +763,7 @@ export class Match {
         beats.push({ line: C.counterThroughOk(this.nm(p)), sound: 'pass' });
         return this._shot(me, p, 1.3, beats, 'break');
       }
-      beats.push({ line: C.offside(this.nm(p)), sound: 'whistle' });
+      beats.push({ line: C.offside(this.nm(p)), sound: 'offsideFlag' });
       this._flip(opp, 0);
       return { beats, pending: null };
     }
