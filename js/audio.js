@@ -210,6 +210,16 @@ export class Sound {
     }
   }
 
+  // نشيد كأس أبطال القارات: أربع نوتات كبار قبل الماتش
+  anthemContinental(){
+    const notes = [392, 523, 659, 784];
+    notes.forEach((f, i) => {
+      this._tone({ freq: f, dur: 0.32, type: 'triangle', gain: 0.16, delay: i * 0.26 });
+      this._tone({ freq: f / 2, dur: 0.34, type: 'sine', gain: 0.1, delay: i * 0.26 });
+    });
+    this._noiseBurst({ dur: 1.4, type: 'lowpass', freq: 420, gain: 0.16, delay: 0.1 });
+  }
+
   // تسلل: صفارة قصيرة وبعدها صفارة تانية خفيفة وجمهور بيفهم اللي حصل
   offsideFlag(){
     this.whistle();
