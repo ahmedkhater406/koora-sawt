@@ -8,6 +8,9 @@ import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
 import * as CONT from './continental.js';
 import * as CONFED from './confed.js';
+import * as DISC from './discipline.js';
+import * as BOARD from './board.js';
+import * as STAFF from './staff.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -46,6 +49,10 @@ export function installMatchUI(Game){
     this.saveMatch();
     this.paused = false;
     this.lastLines = [];
+    try {
+      const b = STAFF.matchBonus(this.S);
+      if (b && b.note && b.note.length) this._staffNote = b.note.join('، ');
+    } catch(e){}
     this._crowdMood = null;
     this._crowdSaid = {};
     this._derbySaid = false;
@@ -61,6 +68,18 @@ export function installMatchUI(Game){
     if (injured.length){
       await this.narr.say(`وفي ${injured.length} مصابين مش هيلعبوا النهاردة: ${injured.map(n => `${n} ${CAREER.injuryText(this.S, n)}`).join('، و')}.`);
     }
+    // المحلل بيقول نقطة ضعف الخصم قبل الماتش
+    try {
+      if (this.S.staff && this.S.staff.analyst){
+        const oppId = this.M.sides[1 - userSide].club.id;
+        const opp = CLUB_BY_ID[oppId];
+        if (opp){
+          const parts = [['att', 'هجومهم'], ['mid', 'وسطهم'], ['def', 'دفاعهم']].sort((a, b) => (opp[a[0]] || 70) - (opp[b[0]] || 70));
+          const weakest = parts[0][1], strongest = parts[2][1];
+          await this.narr.say(`تقرير المحلل: أضعف حاجة في ${opp.short} هي ${weakest}، وأقوى حاجة ${strongest}. العب على الضعف ده.`);
+        }
+      }
+    } catch(e){}
     const unsettled = CAREER.unsettledNames(this.S);
     if (unsettled.length){
       await this.narr.say(`${unsettled.join(' و')} دماغه مش في الفريق ومستواه هينزل شوية النهاردة.`);
@@ -147,10 +166,18 @@ export function installMatchUI(Game){
   Game.prototype.matchSquad = function(){
     const sq = CAREER.ensurePlayers(this.S);
     const un = CAREER.unsettledNames(this.S);
+    const benchList = this.S.benched || [];
+    let bonus = { att: 0, mid: 0, def: 0, injury: 0, note: [] };
+    try { bonus = STAFF.matchBonus(this.S); } catch(e){}
     return sq.map(p => {
       let r = CAREER.effectiveRating(p);
       if (un.includes(p.name)) r = Math.max(40, r - 6);
-      return { ...p, rating: r };
+      try { r += DISC.ratingBonus(this.S, p.name); } catch(e){}
+      if (p.role === 'ATT') r += bonus.att;
+      else if (p.role === 'MID') r += bonus.mid;
+      else r += bonus.def;
+      if (benchList.includes(p.name)) r = Math.max(40, r - 25);   // مستبعد بقرار المدرب
+      return { ...p, rating: Math.max(40, Math.round(r)) };
     });
   };
 
@@ -599,7 +626,7 @@ export function installMatchUI(Game){
       rec.club = myClub;
       bannedNow.push(r.player);
     }
-    if (this.S.clubId && Math.random() < 0.18){
+    if (this.S.clubId && Math.random() < (0.18 + (STAFF.injuryChanceMod ? STAFF.injuryChanceMod(this.S) : 0))){
       const outAlready = CAREER.injuredNames(this.S);
       const pool = meSide.xi.filter(p => !outAlready.includes(p.name));
       if (pool.length){
@@ -609,6 +636,25 @@ export function installMatchUI(Game){
         await this.narr.say(`${hurt.name} اتصاب${n >= 3 ? ' إصابة قوية' : ''} في الماتش، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
       }
     }
+    // مساءلة: بنسجّل اللي حصل في الماتش
+    try {
+      let worst = null, worstRating = 99;
+      for (const p of (meSide.xi || [])){
+        const rt = typeof p.rating === 'number' ? p.rating : 99;
+        if (rt < worstRating){ worstRating = rt; worst = p.name; }
+      }
+      const redNames = (meSide.reds || []).map(r => r.player);
+      DISC.recordMatch(this.S, {
+        reds: meSide.reds || [],
+        worst: worst && !redNames.includes(worst) ? worst : null,
+        worstRating: Math.round(worstRating),
+        lost: sh < sa, drew: sh === sa, conceded: (m.userSide === 0 ? sa : sh)
+      });
+      if (this.S.incidents && this.S.incidents.length){
+        L.save(this.S);
+        await this.narr.say(`فيه ${this.S.incidents.length} لاعبين محتاجين مساءلة بعد الماتش. افتح مساءلة اللاعبين من القائمة.`);
+      }
+    } catch(e){}
     L.save(this.S);
     if (bannedNow.length){
       await this.narr.say(`${[...new Set(bannedNow)].join(' و')} كمل بالأصفر أو الأحمر، ومش هيلعب الماتش الجاي.`);
