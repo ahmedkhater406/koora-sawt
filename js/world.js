@@ -12,7 +12,9 @@ export const COMPS = [
   { id: 'north', name: 'كأس شمال أفريقيا', level: 'إقليمي', teams: 4, roundMs: 25 * 60 * 1000, gapMs: 100 * 1000, offsetMs: 20 * 60 * 1000,
     pool: ['ahly', 'zamalek', 'pyrams', 'masry', 'tragy'] },
   { id: 'arab', name: 'كأس العرب للأندية', level: 'عربي', teams: 8, roundMs: 35 * 60 * 1000, gapMs: 110 * 1000, offsetMs: 30 * 60 * 1000,
-    pool: ['ahly', 'zamalek', 'pyrams', 'masry', 'smaly', 'enpp', 'hilal', 'tragy'] }
+    pool: ['ahly', 'zamalek', 'pyrams', 'masry', 'smaly', 'enpp', 'hilal', 'tragy'] },
+  { id: 'worldclub', name: 'كأس العالم للأندية', level: 'عالمي', teams: 8, roundMs: 40 * 60 * 1000, gapMs: 2 * 60 * 1000, offsetMs: 8 * 60 * 1000,
+    pool: ['real', 'barca', 'city', 'liverpool', 'bayern', 'psg', 'inter', 'flamengo', 'boca', 'river', 'urawa', 'galatasaray'] }
 ];
 
 const STAGE_NAMES = {
@@ -45,7 +47,8 @@ function simTie(home, away){
 }
 
 export function ensure(S, tMs){
-  if (!S.world || S.world.v !== 1 || !S.world.comps) S.world = { v: 1, comps: {} };
+  if (!S.world || S.world.v !== 1 || !S.world.comps) S.world = { v: 1, comps: {}, rank: {} };
+  if (!S.world.rank) S.world.rank = {};
   const t = tMs || Date.now();
   for (const cfg of COMPS){
     const c = S.world.comps[cfg.id];
@@ -122,25 +125,35 @@ export function tick(S, tMs, clubId){
         break;
       }
       if (t < c.dueAt) break;
-      // الجولة وقتها عدّى: كل ماتش لسه ما اتلعابش بيتحسب لوحده
+      // الجولة وقتها عدّى: باقي الماتشات بتتحسب لوحدها، وماتش اللاعب مستنيه هو
       for (const tie of c.ties){
         if (tie.winner) continue;
+        const mine = !!clubId && (tie.home === clubId || tie.away === clubId);
         if (tie.hs === null || tie.hs === undefined){
+          if (mine) continue; // ماتش اللاعب ما بيتلعبش من غيره أبداً
           const r = simTie(tie.home, tie.away);
           tie.hs = r.hs; tie.as = r.as; tie.pens = r.pens; tie.winner = r.winner;
-          if (clubId && (tie.home === clubId || tie.away === clubId)){
-            const gf = tie.home === clubId ? tie.hs : tie.as;
-            const ga = tie.home === clubId ? tie.as : tie.hs;
-            events.push({ type: 'userAuto', compId: cfg.id, name: cfg.name, stage: stageLabel(c), opp: tie.home === clubId ? tie.away : tie.home, gf: gf, ga: ga, pens: tie.pens, won: tie.winner === clubId, edition: c.edition });
-          }
         } else {
           tie.pens = tie.hs === tie.as;
           tie.winner = tie.hs > tie.as ? tie.home : tie.as > tie.hs ? tie.away : (Math.random() < 0.5 ? tie.home : tie.away);
         }
       }
+      if (c.ties.some(t => !t.winner)){
+        // الدور واقف على ماتش اللاعب: البطولة بتستناه، والباقي بيكمل في بطولاته
+        if (!c.waiting){ c.waiting = true; events.push({ type: 'waiting', compId: cfg.id, name: cfg.name, stage: stageLabel(c) }); }
+        break;
+      }
+      c.waiting = false;
       const beforeStage = c.stage;
+      for (const tie of c.ties){
+        if (tie.winner){
+          const drawn = tie.hs === tie.as;
+          award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, drawn);
+        }
+      }
       advance(cfg, c);
       if (c.done && c.champ){
+        if (S.world.rank) S.world.rank[c.champ] = (S.world.rank[c.champ] || 0) + 10;
         events.push({ type: 'champ', compId: cfg.id, name: cfg.name, champ: c.champ, edition: c.edition, mine: !!clubId && c.champ === clubId, stage: c.stageNames[beforeStage] });
       }
     }
@@ -165,7 +178,9 @@ export function recordUserResult(S, compId, clubId, hs, as, pensId){
   if (!tie) return null;
   tie.hs = hs; tie.as = as; tie.pens = !!pensId;
   tie.winner = pensId ? pensId : (hs > as ? tie.home : as > hs ? tie.away : tie.home);
+  award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, hs === as);
   if (c.ties.every(t => t.winner)) advance(cfg, c);
+  if (c.done && c.champ && S.world.rank) S.world.rank[c.champ] = (S.world.rank[c.champ] || 0) + 10;
   return tie;
 }
 
@@ -178,6 +193,29 @@ export function autoCloseOwn(S, compId, clubId){
   const r = simTie(tie.home, tie.away);
   tie.hs = r.hs; tie.as = r.as; tie.pens = r.pens; tie.winner = r.winner;
   return tie;
+}
+
+
+// تصنيف الأندية: 3 نقاط للفوز، نقطة للتعادل، و10 للبطل
+function award(S, winner, loser, drawn){
+  if (!S.world.rank) S.world.rank = {};
+  if (winner && !drawn) S.world.rank[winner] = (S.world.rank[winner] || 0) + 3;
+  if (drawn){ if (winner) S.world.rank[winner] = (S.world.rank[winner] || 0) + 1; if (loser) S.world.rank[loser] = (S.world.rank[loser] || 0) + 1; }
+  if (loser && !drawn) S.world.rank[loser] = (S.world.rank[loser] || 0);
+}
+
+export function rankLines(S, clubId, n){
+  const rank = (S.world && S.world.rank) || {};
+  const rows = Object.keys(rank).map(id => ({ id, pts: rank[id] })).sort((a, b) => b.pts - a.pts);
+  if (!rows.length) return ['تصنيف الأندية لسه فاضي، وأول ما تخلص ماتشات في بطولات العالم هيبدأ يتكتب.'];
+  const top = rows.slice(0, n || 5).map((r, i) => `${i + 1}. ${nameOf(r.id)} بـ${r.pts} نقطة`);
+  const out = [`تصنيف الأندية العالمي: ${top.join('، و')}.`];
+  if (clubId){
+    const pos = rows.findIndex(r => r.id === clubId) + 1;
+    if (pos > 0) out.push(`فريقك في المركز ${pos} في التصنيف بـ${rows[pos - 1].pts} نقطة.`);
+    else out.push('فريقك لسه ما جمعش نقاط في التصنيف.');
+  }
+  return out;
 }
 
 export function calendarLines(S, clubId, tMs){
@@ -201,9 +239,14 @@ export function calendarLines(S, clubId, tMs){
     }
     const tie = clubId ? userTie(c, clubId) : null;
     const mins = Math.max(1, Math.round((c.dueAt - t) / 60000));
-    let line = `${cfg.name} (${cfg.level}) — النسخة ${c.edition}، ${stageLabel(c)}، وبتتقفل بعد ${mins} دقيقة`;
-    if (tie) line += `، وفريقك بيلعب مع ${nameOf(tie.home === clubId ? tie.away : tie.home)}`;
-    else line += '، وفريقك مش في الدور ده';
+    let line;
+    if (c.waiting && tie){
+      line = `${cfg.name} (${cfg.level}) — النسخة ${c.edition}، ${stageLabel(c)}، والبطولة مستنية ماتشك إنت مع ${nameOf(tie.home === clubId ? tie.away : tie.home)}، ومش هتتقدم غير لما تلعبه`;
+    } else {
+      line = `${cfg.name} (${cfg.level}) — النسخة ${c.edition}، ${stageLabel(c)}، وبتتقفل بعد ${mins} دقيقة`;
+      if (tie) line += `، وفريقك بيلعب مع ${nameOf(tie.home === clubId ? tie.away : tie.home)}`;
+      else line += '، وفريقك مش في الدور ده';
+    }
     lines.push(line + '.');
   }
   const past = [];
@@ -212,6 +255,9 @@ export function calendarLines(S, clubId, tMs){
     if (c && c.history && c.history.length) past.push(`${cfg.name}: ${c.history.slice(-3).reverse().map(h => `${nameOf(h.champ)} (النسخة ${h.edition})`).join('، و')}`);
   }
   if (past.length) lines.push(`آخر الأبطال: ${past.join('. و')}.`);
+  lines.push(...rankLines(S, clubId, 3));
+  const waiting = COMPS.filter(cfg => S.world.comps[cfg.id] && S.world.comps[cfg.id].waiting && userTie(S.world.comps[cfg.id], clubId));
+  if (waiting.length) lines.push(`بطولات مستنية ماتشك إنت: ${waiting.map(x => x.name).join('، و')}. العبهم وأنا بكمّل باقي العالم.`);
   return lines;
 }
 
@@ -224,6 +270,7 @@ export function eventLine(ev){
   if (ev.type === 'champ'){
     return `${ev.name}: النسخة ${ev.edition} خلصت، والبطل ${nameOf(ev.champ)}${ev.mine ? ' — وهو فريقك' : ''}.`;
   }
+  if (ev.type === 'waiting') return `${ev.name}: ${ev.stage} واقف على ماتشك إنت. البطولة بتستناك، وباقي البطولات ماشية.`;
   if (ev.type === 'newEdition') return `${ev.name}: النسخة ${ev.edition} بدأت حالاً، والبطولات بتلف واحدة ورا التانية.`;
   return '';
 }
