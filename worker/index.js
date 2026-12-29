@@ -72,9 +72,55 @@ function json(obj, status = 200){
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET,POST,OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'content-type, x-koora-client',
   'access-control-max-age': '86400'
 };
+
+// بوابة خفيفة: أي كتابة لازم تيجي من اللعبة نفسها (هيدر ثابت) + حد لعدد الطلبات
+const CLIENT_HEADER = 'x-koora-client';
+const CLIENT_TOKEN = 'koora-1';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function fromClient(req){
+  return String(req.headers.get(CLIENT_HEADER) || '') === CLIENT_TOKEN;
+}
+
+async function underLimit(env, key, limit, windowMs){
+  const now = Date.now();
+  const row = await env.DB.prepare('SELECT window_start, count FROM rate WHERE k = ?').bind(key).first();
+  if (!row || now - (row.window_start || 0) > windowMs){
+    await env.DB.prepare('INSERT INTO rate (k, window_start, count) VALUES (?,?,1) ON CONFLICT(k) DO UPDATE SET window_start = excluded.window_start, count = 1')
+      .bind(key, now).run();
+    return true;
+  }
+  if ((row.count || 0) >= limit) return false;
+  await env.DB.prepare('UPDATE rate SET count = count + 1 WHERE k = ?').bind(key).run();
+  return true;
+}
+
+function randCode(){
+  const buf = new Uint8Array(6);
+  crypto.getRandomValues(buf);
+  let out = '';
+  for (let i = 0; i < 6; i++) out += CODE_CHARS[buf[i] % CODE_CHARS.length];
+  return out;
+}
+
+async function freshCode(env){
+  for (let i = 0; i < 8; i++){
+    const c = randCode();
+    const clash = await env.DB.prepare('SELECT device FROM careers_v2 WHERE code = ?').bind(c).first();
+    if (!clash) return c;
+  }
+  return randCode();
+}
+
+function cleanCode(s){
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
+// نافذة الجولة: بتقفل بعد ما وقتها يخلص، وبنسيب مهلة قد دورة الـcron عشان اللي بيلعب في آخر لحظة
+const GRACE_MS = 10 * 60 * 1000;
 
 export default {
   async fetch(req, env){
@@ -83,6 +129,15 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (path === '/api/time') return json({ now: Date.now() });
+
+      const writing = req.method === 'POST';
+      const careerRead = path === '/api/career' && req.method === 'GET';
+      if ((writing || careerRead) && !fromClient(req)) return json({ error: 'client required' }, 403);
+      if (writing || careerRead){
+        const ip = String(req.headers.get('cf-connecting-ip') || 'unknown');
+        if (!(await underLimit(env, 'ip:' + ip, 240, 60000))) return json({ error: 'too many requests' }, 429);
+      }
+
       if (path === '/api/comp' && req.method === 'POST'){
         const b = await req.json();
         if (!b || !b.id) return json({ error: 'no id' }, 400);
@@ -109,14 +164,36 @@ export default {
         }
         return json({ ok: true, stored: { startsAt, endsAt, roundMs, totalRounds, round } });
       }
+
       if (path === '/api/result' && req.method === 'POST'){
         const b = await req.json();
         if (!b || !b.compId) return json({ error: 'no compId' }, 400);
+        const round = Number(b.round) || 0;
+        const idx = Number(b.idx) || 0;
+        if (round < 1 || idx < 0) return json({ error: 'bad fixture' }, 400);
+        const comp = await env.DB.prepare('SELECT * FROM comps WHERE id = ?').bind(b.compId).first();
+        if (!comp) return json({ error: 'unknown comp' }, 404);
+        if (round > comp.total_rounds) return json({ error: 'round out of range' }, 400);
+        const due = comp.starts_at + round * comp.round_ms;
+        if (round < comp.round) return json({ error: 'round closed', closedAt: due }, 409);
+        if (Date.now() >= due + GRACE_MS) return json({ error: 'round closed', closedAt: due }, 409);
+        const existing = await env.DB.prepare('SELECT home, away, hs, "as", by_player FROM fixtures WHERE comp_id = ? AND round = ? AND idx = ?')
+          .bind(b.compId, round, idx).first();
+        if (existing){
+          if (existing.by_player === 1 || (existing.hs !== null && existing.hs !== undefined)){
+            return json({ error: 'already recorded' }, 409);
+          }
+          if (existing.home !== b.home || existing.away !== b.away) return json({ error: 'fixture mismatch' }, 409);
+        }
+        const hs = Math.max(0, Math.min(9, Math.round(Number(b.hs) || 0)));
+        const as = Math.max(0, Math.min(9, Math.round(Number(b.as) || 0)));
         await env.DB.prepare(`INSERT INTO fixtures (comp_id, round, idx, home, away, hs, "as", by_player) VALUES (?,?,?,?,?,?,?,1)
-          ON CONFLICT(comp_id, round, idx) DO UPDATE SET hs = excluded.hs, "as" = excluded."as", by_player = 1`)
-          .bind(b.compId, b.round, b.idx, b.home, b.away, b.hs, b.as).run();
+          ON CONFLICT(comp_id, round, idx) DO UPDATE SET hs = excluded.hs, "as" = excluded."as", by_player = 1
+          WHERE fixtures.by_player = 0 AND fixtures.hs IS NULL`)
+          .bind(b.compId, round, idx, b.home, b.away, hs, as).run();
         return json({ ok: true });
       }
+
       if (path === '/api/comp' && req.method === 'GET'){
         const id = url.searchParams.get('id');
         const comp = await env.DB.prepare('SELECT * FROM comps WHERE id = ?').bind(id).first();
@@ -124,6 +201,7 @@ export default {
         const rows = await env.DB.prepare('SELECT round, idx, hs, "as", by_player FROM fixtures WHERE comp_id = ? AND hs IS NOT NULL').bind(id).all();
         return json({ comp, results: rows.results || [], now: Date.now() });
       }
+
       if (path === '/api/cleanup' && req.method === 'POST'){
         // تنضيف صفوف الاختبار بس (نوعها probe)
         const cond = "kind = 'probe' OR id LIKE 'dbg-%' OR id LIKE 'snake-%' OR id LIKE 'camel-%' OR id LIKE 'cron-%' OR id LIKE 'smoke-%'";
@@ -131,25 +209,83 @@ export default {
         const b2 = await env.DB.prepare(`DELETE FROM comps WHERE ${cond}`).run();
         return json({ ok: true, fixtures: a.meta && a.meta.changes, comps: b2.meta && b2.meta.changes });
       }
+
+      // ---------- الكارير ----------
+      // المفتاح الطويل (key) هو كلمة السر الحقيقية، والكود القصير للتنقّل بس (بيتحرق بعد أول استخدام)
       if (path === '/api/career' && req.method === 'POST'){
         const b = await req.json();
-        if (!b || !b.device) return json({ error: 'no device' }, 400);
-        await env.DB.prepare('INSERT INTO careers (device, updated_at, state) VALUES (?,?,?) ON CONFLICT(device) DO UPDATE SET updated_at = excluded.updated_at, state = excluded.state')
-          .bind(b.device, b.updatedAt || Date.now(), JSON.stringify(b.state || {})).run();
-        return json({ ok: true });
+        const key = String(b.key || '');
+        if (key.length < 16) return json({ error: 'bad key' }, 400);
+        if (!(await underLimit(env, 'c:' + key, 200, 3600000))) return json({ error: 'too many saves' }, 429);
+        let code = cleanCode(b.code);
+        if (code){
+          const owner = await env.DB.prepare('SELECT device FROM careers_v2 WHERE code = ?').bind(code).first();
+          if (owner && owner.device !== key) code = '';
+        }
+        if (!code) code = await freshCode(env);
+        const prev = await env.DB.prepare('SELECT updated_at, state FROM careers_v2 WHERE device = ?').bind(key).first();
+        if (prev){
+          await env.DB.prepare('INSERT INTO career_backups (device, updated_at, state) VALUES (?,?,?)')
+            .bind(key, prev.updated_at || 0, prev.state || '{}').run();
+          await env.DB.prepare('DELETE FROM career_backups WHERE device = ? AND rowid NOT IN (SELECT rowid FROM career_backups WHERE device = ? ORDER BY rowid DESC LIMIT 5)')
+            .bind(key, key).run();
+        }
+        await env.DB.prepare(`INSERT INTO careers_v2 (device, code, updated_at, state) VALUES (?,?,?,?)
+          ON CONFLICT(device) DO UPDATE SET updated_at = excluded.updated_at, state = excluded.state, code = COALESCE(careers_v2.code, excluded.code)`)
+          .bind(key, code, b.updatedAt || Date.now(), JSON.stringify(b.state || {})).run();
+        const saved = await env.DB.prepare('SELECT code FROM careers_v2 WHERE device = ?').bind(key).first();
+        return json({ ok: true, code: (saved && saved.code) || code });
       }
+
       if (path === '/api/career' && req.method === 'GET'){
-        const device = url.searchParams.get('device');
-        const row = await env.DB.prepare('SELECT updated_at, state FROM careers WHERE device = ?').bind(device).first();
+        const key = String(url.searchParams.get('key') || '');
+        const code = cleanCode(url.searchParams.get('code'));
+        if (key.length < 16) return json({ error: 'bad key' }, 400);
+        let row = await env.DB.prepare('SELECT updated_at, state, code FROM careers_v2 WHERE device = ?').bind(key).first();
+        if (!row && code){
+          // ترقية الكارير القديم: كان محفوظ بالكود نفسه
+          const legacy = await env.DB.prepare('SELECT updated_at, state FROM careers WHERE device = ?').bind(code).first();
+          if (legacy){
+            let use = code;
+            const owner = await env.DB.prepare('SELECT device FROM careers_v2 WHERE code = ?').bind(use).first();
+            if (owner) use = await freshCode(env);
+            await env.DB.prepare('INSERT INTO careers_v2 (device, code, updated_at, state) VALUES (?,?,?,?) ON CONFLICT(device) DO UPDATE SET code = excluded.code, updated_at = excluded.updated_at, state = excluded.state')
+              .bind(key, use, legacy.updated_at || 0, legacy.state || '{}').run();
+            row = { updated_at: legacy.updated_at, state: legacy.state, code: use };
+          }
+        }
         if (!row) return json({ updatedAt: 0, state: null });
-        return json({ updatedAt: row.updated_at, state: JSON.parse(row.state) });
+        return json({ updatedAt: row.updated_at, state: JSON.parse(row.state), code: row.code || null });
       }
+
+      // الكود بيتستخدم مرة واحدة بس: بننقل نسخة للجهاز الجديد وبنلغي الكود القديم
+      if (path === '/api/career/claim' && req.method === 'POST'){
+        const b = await req.json();
+        const key = String(b.key || '');
+        const code = cleanCode(b.code);
+        if (key.length < 16) return json({ error: 'bad key' }, 400);
+        if (code.length < 6) return json({ error: 'bad code' }, 400);
+        if (!(await underLimit(env, 'claim:' + code, 10, 3600000))) return json({ error: 'too many tries' }, 429);
+        const row = await env.DB.prepare('SELECT device, updated_at, state FROM careers_v2 WHERE code = ?').bind(code).first();
+        if (!row) return json({ error: 'not found' }, 404);
+        const newCode = await freshCode(env);
+        await env.DB.prepare(`INSERT INTO careers_v2 (device, code, updated_at, state) VALUES (?,?,?,?)
+          ON CONFLICT(device) DO UPDATE SET code = excluded.code, updated_at = excluded.updated_at, state = excluded.state`)
+          .bind(key, newCode, row.updated_at || 0, row.state || '{}').run();
+        await env.DB.prepare('UPDATE careers_v2 SET code = NULL WHERE device = ?').bind(row.device).run();
+        return json({ ok: true, code: newCode, updatedAt: row.updated_at || 0, state: JSON.parse(row.state || '{}') });
+      }
+
       return json({ error: 'not found' }, 404);
     } catch (e){
       return json({ error: String(e && e.message || e) }, 500);
     }
   },
   async scheduled(event, env, ctx){
-    ctx.waitUntil(advanceAll(env));
+    ctx.waitUntil((async () => {
+      await advanceAll(env);
+      // تنضيف عدّاد الطلبات القديم
+      try { await env.DB.prepare('DELETE FROM rate WHERE window_start < ?').bind(Date.now() - 86400000).run(); } catch (e){}
+    })());
   }
 };
