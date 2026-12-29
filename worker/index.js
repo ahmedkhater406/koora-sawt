@@ -126,8 +126,9 @@ export default {
       }
       if (path === '/api/cleanup' && req.method === 'POST'){
         // تنضيف صفوف الاختبار بس (نوعها probe)
-        const a = await env.DB.prepare("DELETE FROM fixtures WHERE comp_id IN (SELECT id FROM comps WHERE kind = 'probe')").run();
-        const b2 = await env.DB.prepare("DELETE FROM comps WHERE kind = 'probe'").run();
+        const cond = "kind = 'probe' OR id LIKE 'dbg-%' OR id LIKE 'snake-%' OR id LIKE 'camel-%' OR id LIKE 'cron-%' OR id LIKE 'smoke-%'";
+        const a = await env.DB.prepare(`DELETE FROM fixtures WHERE comp_id IN (SELECT id FROM comps WHERE ${cond})`).run();
+        const b2 = await env.DB.prepare(`DELETE FROM comps WHERE ${cond}`).run();
         return json({ ok: true, fixtures: a.meta && a.meta.changes, comps: b2.meta && b2.meta.changes });
       }
       if (path === '/api/career' && req.method === 'POST'){
@@ -140,7 +141,7 @@ export default {
       if (path === '/api/career' && req.method === 'GET'){
         const device = url.searchParams.get('device');
         const row = await env.DB.prepare('SELECT updated_at, state FROM careers WHERE device = ?').bind(device).first();
-        if (!row) return json({ error: 'not found' }, 404);
+        if (!row) return json({ updatedAt: 0, state: null });
         return json({ updatedAt: row.updated_at, state: JSON.parse(row.state) });
       }
       return json({ error: 'not found' }, 404);
