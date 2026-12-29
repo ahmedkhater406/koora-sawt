@@ -46,3 +46,21 @@ CREATE TABLE IF NOT EXISTS rate (
   window_start INTEGER,
   count INTEGER
 );
+
+-- تحدي بين صاحبين: كود قصير لماتش واحد، ونتيجة كل واحد لوحده
+CREATE TABLE IF NOT EXISTS challenges (
+  code TEXT PRIMARY KEY,
+  seed INTEGER,
+  home TEXT,
+  away TEXT,
+  home_name TEXT,
+  away_name TEXT,
+  created_at INTEGER,
+  expires_at INTEGER,
+  a_hs INTEGER,
+  a_as INTEGER,
+  a_at INTEGER,
+  b_hs INTEGER,
+  b_as INTEGER,
+  b_at INTEGER
+);
