@@ -443,6 +443,7 @@ export class Game {
     await this.sound.unlock();
     this.show('home');
     this.renderHome();
+    setTimeout(() => this.syncServer(), 0);
     const nx = $('#btn-next-league');
     const extra = nx && !nx.hidden ? ` ماتشك الجاي ${nx.textContent.replace(/^العب /, '')}.` : '';
     this.narr.say(`اخترت ${CLUB_BY_ID[id].name}. ملعبك ${CLUB_BY_ID[id].stadium}. الدوري جاهز، اختار من القائمة.${extra}`);
@@ -528,6 +529,7 @@ export class Game {
     this.S.cup = L.newCup(o.clubId);
     L.save(this.S);
     this.renderHome();
+    setTimeout(() => this.syncServer(), 0);
     this.narr.say(`وقّعت مع ${club.name}. عقدك ${o.seasons} مواسم، وميزانيتك ${this.moneyText(o.budget)}. هدف مجلس الإدارة: ${objectiveFor(o.clubId).text}. يلا نبدأ.`);
   }
 
@@ -659,6 +661,11 @@ export class Game {
 
   renderHome(){
     if (this.S.career && this.S.career.status === 'free') { this.renderBoard(); return; }
+    const lastSync = this._lastSyncAt || 0;
+    if (now() - lastSync > 45000){
+      this._lastSyncAt = now();
+      setTimeout(() => this.syncServer(), 0);
+    }
     const homeNews = this.catchUpTournaments();
     const c = CLUB_BY_ID[this.S.clubId];
     const line = c ? `فريقك: ${c.name} (${c.nick}). ملعبك: ${c.stadium}.` : 'لسه مختارتش فريق.';
@@ -1073,6 +1080,7 @@ export class Game {
   async pushAllResults(){
     try {
       for (const c of this.compMetaList()){
+        await SERVER.registerComp(c.meta);
         for (const m of c.meta.fixtures){
           const f = c.fixtures.find(x => x.home === m.home && x.away === m.away && (x.round === undefined || x.round === m.round));
           if (f && f.hs !== null && f.hs !== undefined){
