@@ -652,6 +652,13 @@ export function installMatchUI(Game){
 
     // لياقة اللاعيبة بعد الماتش
     try { CAREER.afterMatchFitness(this.S, meSide.xi.map(p => p.name)); L.save(this.S); } catch(e){}
+    // سجل المواجهات مع الخصم
+    try {
+      const oppId = m.sides[1 - meIdx].club.id;
+      const myGoals = meIdx === 0 ? sh : sa, theirGoals = meIdx === 0 ? sa : sh;
+      EXTRAS.updateH2H(this.S, oppId, myGoals, theirGoals);
+      L.save(this.S);
+    } catch(e){}
     // السجلات والإنجازات
     try {
       const stk = L.streakFor(this.S.league, this.S.clubId) || {};
