@@ -1216,12 +1216,18 @@ export class Game {
 
   async pushAllResults(){
     try {
+      this.S.pushed = this.S.pushed || {};
       for (const c of this.compMetaList()){
         await SERVER.registerComp(c.meta);
+        const onServer = await SERVER.recordedKeys(c.meta);
         for (const m of c.meta.fixtures){
+          const key = c.meta.id + '|' + m.round + '|' + m.idx;
+          if (this.S.pushed[key] || onServer[m.round + '|' + m.idx]) continue;   // متسجل عند السيرفر أصلاً
+          if (onServer._round && m.round < onServer._round) continue;           // الجولة دي عدّت على السيرفر
           const f = c.fixtures.find(x => x.home === m.home && x.away === m.away && (x.round === undefined || x.round === m.round));
           if (f && f.hs !== null && f.hs !== undefined){
-            await SERVER.pushResult(c.meta, m.round, m.idx, m.home, m.away, f.hs, f.as);
+            const ok = await SERVER.pushResult(c.meta, m.round, m.idx, m.home, m.away, f.hs, f.as);
+            if (ok) this.S.pushed[key] = 1;
           }
         }
       }
