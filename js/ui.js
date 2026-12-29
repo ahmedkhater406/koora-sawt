@@ -23,6 +23,7 @@ import * as FED from './federation.js';
 import * as HOST from './hostcup.js';
 import * as SHOP from './shop.js';
 import * as STUDIO from './studio.js';
+import * as WORLD from './world.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -74,6 +75,7 @@ export class Game {
     $('#btn-next-cup').addEventListener('click', () => { this.kind = 'cup'; this.playCompetitionMatch(false); });
     const bc = $('#btn-cont'); if (bc) bc.addEventListener('click', () => this.openContinental());
     $('#btn-all-comps').addEventListener('click', () => this.renderComps());
+    const bwld = $('#btn-world'); if (bwld) bwld.addEventListener('click', () => this.sayWorld());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -436,6 +438,7 @@ export class Game {
       const line = this.settleOpenMatch();
       if (line) news.push(line);
     }
+    news.push(...this.worldTick());
     const sync = CAREER.syncRounds(this.S);
     if (sync.delta > 0){ try { CAREER.recoverRound(this.S, sync.delta); } catch(e){} }
     if (sync.healed.length) news.push(`رجع من الإصابة: ${sync.healed.join('، و')}.`);
@@ -806,6 +809,28 @@ export class Game {
         }
         const form = L.formFor(lgNow, this.S.clubId, 5);
         if (form.length >= 3) extra += ` آخر ${form.length} ماتشات: ${L.formText(form)}.`;
+      }
+    }
+    // البطولات اللي بتلف: أقرب ماتش ليك فيها على الرئيسية
+    const wlBtn = $('#btn-world-play');
+    if (wlBtn){
+      let best = null;
+      try {
+        WORLD.ensure(this.S, now());
+        for (const cfg of WORLD.COMPS){
+          const c = this.S.world.comps[cfg.id];
+          const tie = c && !c.done ? WORLD.userTie(c, this.S.clubId) : null;
+          if (tie && (!best || c.dueAt < best.dueAt)) best = { cfg: cfg, c: c, tie: tie };
+        }
+      } catch(e){ best = null; }
+      if (best){
+        const opp = best.tie.home === this.S.clubId ? best.tie.away : best.tie.home;
+        wlBtn.hidden = false;
+        wlBtn.textContent = `العب ${best.cfg.name} (${WORLD.stageLabel(best.c)}) ضد ${WORLD.shortOf(opp)}`;
+        wlBtn.onclick = () => { this.kind = 'world'; this.worldId = best.cfg.id; this.playCompetitionMatch(false); };
+        extra += ` وفي ${best.cfg.name} ماتش ${WORLD.stageLabel(best.c)} ضد ${WORLD.nameOf(opp)}، وبيتقفل ${L.endsText(best.c.dueAt)}.`;
+      } else {
+        wlBtn.hidden = true;
       }
     }
     const cpBtn = $('#btn-next-cup');
@@ -1332,6 +1357,8 @@ export class Game {
       const opp = fx ? (fx.home === INTL.EGYPT ? fx.away : fx.home) : null;
       lines.push(`ومع المنتخب: ${intl.name}${opp ? ` ضد ${INTL.nationName(opp)}` : ''}، وفاضل ${left(INTL.intlDueAt(intl))}.`);
     }
+    // البطولات اللي بتلف لوحدها
+    lines.push(...this.worldCalendarLines());
     // 2) اللي جاي
     if (lg){
       const nextId = L.nextLeagueEdition({ editionId: lg.editionId });
@@ -1385,6 +1412,11 @@ export class Game {
     body.appendChild(ul);
     this.show('comps', { focus: true });
     lines.forEach(t => this.narr.say(t));
+  }
+
+  // ---------- تقويم البطولات اللي بتلف ----------
+  worldCalendarLines(){
+    try { return WORLD.calendarLines(this.S, this.S.clubId, now()); } catch(e){ return []; }
   }
 
   // ---------- صفحة بطولات الكأس ----------
@@ -2059,10 +2091,14 @@ export class Game {
   sayNextMatch(){
     const items = this.weekItems();
     if (!items.length){ this.narr.say('مفيش ماتش جاي دلوقتي. كل البطولات خلصت أو مستنية.'); return; }
-    const it = items[0];
-    const left = it.due ? L.timeLeftText(it.due - now()) : '';
-    const line = `الماتش الجاي: ${it.name}${it.due ? `، وبيبدأ ${L.endsText(it.due)}` : ''}${left ? `، يعني فاضل ${left}` : ''}.`;
-    this.narr.say(line);
+    const upcoming = items.filter(x => !x.past);
+    const it = upcoming.length ? upcoming[0] : items[0];
+    if (it.past){
+      this.narr.say(`الماتش الجاي: ${it.name} — الوقت بتاعه خلص، فالعبه دلوقتي قبل ما يتحسب لوحده.`);
+      return;
+    }
+    const left = L.timeLeftText(it.due - now());
+    this.narr.say(`الماتش الجاي: ${it.name}، وبيتقفل ${L.endsText(it.due)}، يعني فاضل ${left} تلعبه.`);
   }
 
   // ---------- هدافي فريقي ----------
@@ -2304,29 +2340,81 @@ export class Game {
   }
 
   // ---------- الأسبوع الجاي ----------
+  // ---------- العالم ما بيقفش: بطولات بتلف لوحدها ----------
+  worldTick(){
+    const news = [];
+    let evs = [];
+    try { evs = WORLD.tick(this.S, now(), this.S.clubId); } catch(e){ evs = []; }
+    for (const ev of evs){
+      const line = WORLD.eventLine(ev);
+      if (line) news.push(line);
+      if (ev.type === 'champ' && ev.mine){
+        try {
+          EXTRAS.addTrophy(this.S, ev.name, 'كأس', `بطل النسخة ${ev.edition}`);
+          this.S.budget = (this.S.budget || 0) + 3000000;
+          news.push(`كسبت ${ev.name}! المكافأة 3 مليون جنيه.`);
+        } catch(e){}
+      }
+    }
+    if (evs.length){ try { L.save(this.S); } catch(e){} }
+    return news;
+  }
+
+  sayWorld(){
+    const lines = WORLD.calendarLines(this.S, this.S.clubId, now());
+    lines.forEach(l => this.narr.say(l));
+    const body = $('#comps-body');
+    if (body && body.closest('.screen') && !body.closest('.screen').hidden){ try { this.renderComps(); } catch(e){} }
+  }
+
   weekItems(){
     const S = this.S, out = [];
-    const push = (name, due, note) => { if (due) out.push({ name, due, note }); };
+    const t = now();
+    // الدوري: بس لو فيه ماتش لسه ما اتلعبش
     if (S.league && S.league.round <= S.league.totalRounds){
       const fx = L.userFixture(S.league, S.clubId);
-      const opp = fx ? (fx.home === S.clubId ? fx.away : fx.home) : null;
-      push(`الدوري: الجولة ${S.league.round}${opp ? ' ضد ' + (CLUB_BY_ID[opp] ? CLUB_BY_ID[opp].short : opp) : ''}`, L.roundDueAt(S.league, S.league.round), 'الجولة بتتقفل بعد كده وبتتحسب لوحدها');
+      if (fx && (fx.hs === null || fx.hs === undefined)){
+        const opp = fx.home === S.clubId ? fx.away : fx.home;
+        out.push({ name: `الدوري: الجولة ${S.league.round}${opp ? ' ضد ' + (CLUB_BY_ID[opp] ? CLUB_BY_ID[opp].short : opp) : ''}`, due: L.roundDueAt(S.league, S.league.round), note: 'الجولة بتتقفل بعد كده وبتتحسب لوحدها', kind: 'league' });
+      }
     }
     if (S.cup && !S.cup.done){
       const tie = L.cupOpponent(S.cup, S.clubId);
-      const opp = tie ? (tie.home === S.clubId ? tie.away : tie.home) : null;
-      push(`الكأس: ${S.cup.stage}${opp ? ' ضد ' + (CLUB_BY_ID[opp] ? CLUB_BY_ID[opp].short : opp) : ''}`, L.cupStageDue(S.cup), 'ماتش خروج مغلوب');
+      if (tie){
+        const opp = tie.home === S.clubId ? tie.away : tie.home;
+        out.push({ name: `الكأس: ${S.cup.stage}${opp ? ' ضد ' + (CLUB_BY_ID[opp] ? CLUB_BY_ID[opp].short : opp) : ''}`, due: L.cupStageDue(S.cup), note: 'ماتش خروج مغلوب', kind: 'cup' });
+      }
     }
     if (S.continental && !S.continental.done){
-      push(`كأس أبطال القارات: ${CONT.stageLabel(S.continental)}`, S.continental.dueAt, 'لو ما لعبتش بيتحسب لوحده');
+      const f = S.continental.stage === 'groups' ? CONT.userGroupFixture(S.continental, S.clubId) : CONT.userTie(S.continental, S.clubId);
+      if (f) out.push({ name: `كأس أبطال القارات: ${CONT.stageLabel(S.continental)}`, due: S.continental.dueAt, note: 'لو ما لعبتش بيتحسب لوحده', kind: 'cont' });
     }
     if (S.confed && !S.confed.done){
-      push(`كأس القارات: ${CONFED.stageLabel(S.confed)}`, S.confed.dueAt, 'لو ما لعبتش بيتحسب لوحده');
+      const f = S.confed.stage === 'groups' ? CONFED.userGroupFixture(S.confed, CONFED.EGYPT) : CONFED.userTie(S.confed, CONFED.EGYPT);
+      if (f) out.push({ name: `كأس القارات: ${CONFED.stageLabel(S.confed)}`, due: S.confed.dueAt, note: 'لو ما لعبتش بيتحسب لوحده', kind: 'confed' });
     }
-    if (S.intl && !S.intl.done){
-      push(`${S.intl.name}`, INTL.intlDueAt(S.intl), 'بطولة المنتخب');
+    if (S.hostCup && !S.hostCup.done){
+      const f = S.hostCup.stage === 'groups' ? HOST.userGroupFixture(S.hostCup, HOST.EGYPT) : HOST.userTie(S.hostCup, HOST.EGYPT);
+      if (f) out.push({ name: `كأس مصر الدولية: ${HOST.stageLabel(S.hostCup)}`, due: S.hostCup.dueAt, note: 'على أرضك', kind: 'host' });
     }
-    return out.sort((a, b) => (a.due || 0) - (b.due || 0));
+    if (S.intl && !S.intl.done && INTL.intlUserFixture(S.intl)){
+      out.push({ name: `${S.intl.name}`, due: INTL.intlDueAt(S.intl), note: 'بطولة المنتخب', kind: 'intl' });
+    }
+    // البطولات اللي بتلف لوحدها: إقليمي وعربي ومحلي
+    try {
+      WORLD.ensure(this.S, t);
+      for (const cfg of WORLD.COMPS){
+        const c = this.S.world && this.S.world.comps ? this.S.world.comps[cfg.id] : null;
+        const tie = c && !c.done ? WORLD.userTie(c, S.clubId) : null;
+        if (tie){
+          const opp = tie.home === S.clubId ? tie.away : tie.home;
+          out.push({ name: `${cfg.name}: ${WORLD.stageLabel(c)} ضد ${WORLD.shortOf(opp)}`, due: c.dueAt, note: 'لو ما لعبتش بيتقفل لوحده', kind: 'world', worldId: cfg.id });
+        }
+      }
+    } catch(e){}
+    // الترتيب: اللي لسه جاي الأول، واللي وقته خلص يبقى "العبه دلوقتي"
+    out.sort((a, b) => (a.due || 0) - (b.due || 0));
+    return out.map(x => ({ ...x, past: !!x.due && x.due < t }));
   }
 
   renderWeek(){
@@ -2339,8 +2427,8 @@ export class Game {
     }
     const ul = el('ul', 'plain');
     items.forEach(it => {
-      const left = it.due ? L.timeLeftText(it.due - now()) : '';
-      ul.appendChild(el('li', null, `${it.name} — ${it.due ? L.endsText(it.due) : 'مفتوح'}${left ? ` (فاضل ${left})` : ''} — ${it.note}`));
+      const left = it.due && !it.past ? L.timeLeftText(it.due - now()) : '';
+      ul.appendChild(el('li', null, `${it.name} — ${it.past ? 'وقته خلص، العبه دلوقتي' : (it.due ? L.endsText(it.due) : 'مفتوح')}${left ? ` (فاضل ${left})` : ''} — ${it.note}`));
     });
     body.appendChild(ul);
     const bk = el('button', 'big secondary', 'رجوع للقائمة');
@@ -2349,8 +2437,8 @@ export class Game {
     this.show('week', { focus: true });
     if (!items.length) this.narr.say('مفيش حاجة مطلوبة منك الأسبوع ده.');
     items.forEach(it => {
-      const left = it.due ? L.timeLeftText(it.due - now()) : '';
-      this.narr.say(`${it.name}${left ? `، فاضل ${left}` : ''}.`);
+      const left = it.due && !it.past ? L.timeLeftText(it.due - now()) : '';
+      this.narr.say(`${it.name}${it.past ? '، وقته خلص فالعبه دلوقتي' : (left ? `، فاضل ${left}` : '')}.`);
     });
   }
 
@@ -2753,6 +2841,27 @@ export class Game {
 
   playCompetitionMatch(simulate){
     if (this.S.pendingMeeting){ this.renderMeeting(); this.narr.say('لازم تحضر اجتماع مجلس الإدارة الأول قبل ما تلعب.'); return; }
+    if (this.kind === 'world'){
+      const wid = this.worldId;
+      const cfg = WORLD.compById(wid);
+      const c = this.S.world && this.S.world.comps ? this.S.world.comps[wid] : null;
+      const tie = c && !c.done ? WORLD.userTie(c, this.S.clubId) : null;
+      if (!cfg || !tie){
+        this.narr.say('مفيش ماتش ليك في البطولة دي دلوقتي. البطولة بتكمل لوحدها.');
+        return;
+      }
+      const userIsHome = tie.home === this.S.clubId;
+      if (simulate){
+        WORLD.autoCloseOwn(this.S, wid, this.S.clubId);
+        L.save(this.S);
+        const gf = tie.home === this.S.clubId ? tie.hs : tie.as;
+        const ga = tie.home === this.S.clubId ? tie.as : tie.hs;
+        this.narr.say(`خلصت. ${WORLD.nameOf(tie.home)} ${tie.hs} مقابل ${tie.as} ${WORLD.nameOf(tie.away)}.`);
+        return;
+      }
+      this.startMatch(tie.home, tie.away, userIsHome ? 0 : 1, 'world', tie);
+      return;
+    }
     const isCup = this.kind === 'cup';
     if (isCup){
       const tie = L.cupOpponent(this.S.cup, this.S.clubId);
