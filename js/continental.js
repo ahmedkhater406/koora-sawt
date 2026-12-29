@@ -254,21 +254,19 @@ export function autoAdvance(cont, clubId){
     if (now() < (cont.dueAt || 0)) break;
     if (cont.stage === 'qual'){
       const q = userTie(cont, clubId);
-      if (q && (q.hs === null || q.hs === undefined)){
-        // ماتش اللاعب مستنيه: التصفيات مش هتتقدم من غيره
-        if (!cont.waiting){ cont.waiting = true; out.push({ stage: 'qual', round: cont.qual.round, waiting: true, mine: null }); }
-        break;
-      }
-      if (!q) break;
+      if (q){
+        const r = simTie(cont.seed, 9 + cont.qual.round, 0, q.home, q.away, true);
+        out.push({ stage: 'qual', round: cont.qual.round, home: q.home, away: q.away, hs: r.hs, as: r.as, pens: r.pens, winner: r.winner, mine: true });
+        recordUserResult(cont, clubId, r.hs, r.as, r.winner);
+      } else break;
       continue;
     }
     if (cont.stage === 'groups'){
       const f = userGroupFixture(cont, clubId);
       if (f && (f.hs === null || f.hs === undefined)){
-        // باقي مباريات المجموعة بتتحسب، وماتشك إنت مستنيه
-        try { simGroupRound(cont, clubId, cont.round); } catch(e){}
-        if (!cont.waiting){ cont.waiting = true; out.push({ stage: 'groups', round: cont.round, waiting: true, mine: null }); }
-        break;
+        const r = detSim(cont.seed, cont.round, 0, f.home, f.away);
+        out.push({ stage: 'groups', round: cont.round, home: f.home, away: f.away, hs: r.home, as: r.away, mine: true });
+        recordUserResult(cont, clubId, r.home, r.as === undefined ? r.away : r.away, null);
       } else {
         simGroupRound(cont, clubId, cont.round);
         if (cont.round < 3){ cont.round++; cont.dueAt = now() + ROUND_MS; }
@@ -276,11 +274,11 @@ export function autoAdvance(cont, clubId){
       }
     } else if (cont.stage === 'qf' || cont.stage === 'sf' || cont.stage === 'final'){
       const t = userTie(cont, clubId);
-      if (t && (t.hs === null || t.hs === undefined)){
-        // باقي ماتشات الدور بتتحسب، وماتشك إنت مستنيه
-        try { simOtherTies(cont, clubId); } catch(e){}
-        if (!cont.waiting){ cont.waiting = true; out.push({ stage: cont.stage, waiting: true, mine: null }); }
-        break;
+      if (t){
+        const r = simTie(cont.seed, cont.stage === 'qf' ? 11 : cont.stage === 'sf' ? 12 : 13, 0, t.home, t.away, true);
+        out.push({ stage: cont.stage, home: t.home, away: t.away, hs: r.hs, as: r.as, pens: r.pens, winner: r.winner, mine: true });
+        Object.assign(t, r);
+        cont.played = (cont.played || 0) + 1;
       }
       simOtherTies(cont, clubId);
       advanceStage(cont, clubId);
