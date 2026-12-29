@@ -1,15 +1,32 @@
 // التواصل مع سيرفر كورة صوت (كلاودفلير): تسجيل البطولات، النتايج، والكارير
 const API = 'https://koora-api.khater2010a.workers.dev';
 
+// كود الكارير: 6 حروف/أرقام، بيتقال بالصوت وبيتكتب على أي جهاز تاني
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function makeCode(){
+  let out = '';
+  for (let i = 0; i < 6; i++) out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return out;
+}
+
 function deviceId(){
   try {
     let id = localStorage.getItem('koora-device');
     if (!id){
-      id = 'dev-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36);
+      id = makeCode();
       localStorage.setItem('koora-device', id);
     }
     return id;
-  } catch(e){ return 'dev-unknown'; }
+  } catch(e){ return 'DEV000'; }
+}
+
+export function careerCode(){ return deviceId(); }
+
+export function setCareerCode(code){
+  const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (clean.length < 4) return null;
+  try { localStorage.setItem('koora-device', clean); } catch(e){}
+  return clean;
 }
 
 async function call(path, opts){
