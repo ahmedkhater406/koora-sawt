@@ -3,6 +3,7 @@
 import { NATIONS } from './nations.js';
 import { CLUB_BY_ID } from './data.js';
 import { detSim, hashStr, mulberry32 } from './deterministic.js';
+import { drawGroups } from './draws.js';
 
 export const CONFED_NAME = 'كأس القارات';
 export const ROUND_MS = 40 * 60 * 1000;
@@ -37,13 +38,14 @@ function groupFixtures(nations){
 export function newConfed(seed){
   const s = Number(seed) || (now() % 1000000);
   const field = pickField(s);
-  const groups = ['A', 'B'].map((name, i) => {
-    const nations = field.slice(i * 4, i * 4 + 4);
-    return { name, nations, fixtures: groupFixtures(nations) };
+  const drawn = drawGroups(CONFED_NAME, field.map(id => nameOf(id)), 2, s);
+  const groups = drawn.groups.map(g => {
+    const nations = g.teams.map(nm => field.find(id => nameOf(id) === nm)).filter(Boolean);
+    return { name: g.name, nations, fixtures: groupFixtures(nations) };
   });
   // تصفيات: مباراة واحدة قبل البطولة
   const opp = field.find(id => id !== EGYPT) || 'morocco';
-  return { name: CONFED_NAME, seed: s, stage: 'qual', round: 1, groups,
+  return { name: CONFED_NAME, seed: s, stage: 'qual', round: 1, groups, drawLines: drawn.lines,
     qual: { round: 1, ties: [{ home: EGYPT, away: opp, hs: null, as: null, winner: null, pens: false, label: 'الملحق المؤهل' }] },
     ko: { sf: [], final: null },
     startedAt: now(), dueAt: now() + ROUND_MS, done: false, champ: null, out: false, played: 0 };
