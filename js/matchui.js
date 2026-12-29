@@ -12,6 +12,7 @@ import * as DISC from './discipline.js';
 import * as BOARD from './board.js';
 import * as STAFF from './staff.js';
 import * as APPEALS from './appeals.js';
+import * as POSTMATCH from './postmatch.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -177,6 +178,8 @@ export function installMatchUI(Game){
       if (p.role === 'ATT') r += bonus.att;
       else if (p.role === 'MID') r += bonus.mid;
       else r += bonus.def;
+      if (this.S.trainingBoost) r += this.S.trainingBoost;         // تدريب إضافي
+      if (this.S.restFlag) r += 1;                                 // لاعبين مرتاحين
       if (this.S.matchEffect === 'closed') r -= 2;                 // من غير جمهور
       if (this.S.matchEffect === 'pressure') r -= 1.5;             // اللاعيبة تحت ضغط المجلس
       if (benchList.includes(p.name)) r = Math.max(40, r - 25);   // مستبعد بقرار المدرب
@@ -814,6 +817,7 @@ export function installMatchUI(Game){
         oppShort: m.sides[1 - meIdx].club.short
       };
       await this.pressConference(pressCtx);
+      await this.boardroomAfter({ won: wonMatch, drew: drewMatch, lost: !wonMatch && !drewMatch, m });
       if (this._appealFiled){
         for (const l of APPEALS.filingLines(this.S, this._appealFiled)) await this.narr.say(l);
         this._appealFiled = null;
@@ -878,6 +882,62 @@ export function installMatchUI(Game){
     await this.narr.say(`الجمهور بقى ${this.S.fans} من 100، وعلاقتك بمجلس الإدارة ${this.S.boardRel} من 100.`);
     this.overlay = false; this.paused = false;
     this.show('match', { focus: false });
+  };
+
+  // ---------- اجتماع مجلس الإدارة بعد الماتش ----------
+  Game.prototype.boardroomAfter = async function(ctx){
+    try {
+      const S = this.S;
+      POSTMATCH.ensure(S);
+      const body = $('#boardroom-body');
+      if (!body) return;
+      body.innerHTML = '';
+      this.overlay = true; this.paused = true;
+      this.show('boardroom', { focus: true });
+      await this.narr.say('بعد الماتش، مجلس الإدارة اجتمع.');
+      // قرارات المجلس من غير سؤال
+      const autos = POSTMATCH.autoDecision(S, ctx);
+      for (const a of autos) await this.narr.say(a.text);
+      // الوفاء بالوعد
+      for (const l of POSTMATCH.settlePromise(S, !!ctx.won)) await this.narr.say(l);
+      // تقييمات اللاعيبة
+      const meSide = this.M ? this.M.sides[this.M.userSide] : null;
+      for (const l of POSTMATCH.ratingsLines(meSide)) await this.narr.say(l);
+      // سؤال المجلس
+      const q = POSTMATCH.question(S, ctx);
+      const p = document.createElement('p');
+      p.className = 'card'; p.textContent = q.q;
+      body.appendChild(p);
+      await this.narr.say(q.q);
+      const picked = await new Promise(resolve => {
+        const row = document.createElement('div');
+        row.className = 'choices';
+        q.opts.forEach(o => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'big';
+          b.textContent = `${o.label} — ${o.note}`;
+          b.addEventListener('click', () => { row.innerHTML = ''; resolve(o.id); });
+          row.appendChild(b);
+        });
+        body.appendChild(row);
+        const first = row.querySelector('button'); if (first) first.focus();
+      });
+      const applied = POSTMATCH.applyChoice(S, picked);
+      for (const l of applied) await this.narr.say(l);
+      for (const l of POSTMATCH.nextStepLines(S, {})) await this.narr.say(l);
+      const done = document.createElement('button');
+      done.type = 'button'; done.className = 'big primary';
+      done.textContent = 'خلص الاجتماع، ارجع للقائمة';
+      done.addEventListener('click', () => {
+        this.overlay = false; this.paused = false;
+        L.save(S);
+        this.renderHome();
+      });
+      body.appendChild(done);
+      L.save(S);
+    } catch(e){
+      this.overlay = false; this.paused = false;
+    }
   };
 
   // ---------- ركلات الترجيح ----------
