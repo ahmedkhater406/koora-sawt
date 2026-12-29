@@ -12,6 +12,9 @@ import * as SERVER from './server.js';
 import * as CONT from './continental.js';
 import * as CONFED from './confed.js';
 import * as JOBS from './joboffers.js';
+import * as BOARD from './board.js';
+import * as DISC from './discipline.js';
+import * as STAFF from './staff.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -73,6 +76,9 @@ export class Game {
     $('#btn-board-back').addEventListener('click', () => this.show('home'));
     $('#btn-squad').addEventListener('click', () => this.renderSquad());
     const bj = $('#btn-jobs'); if (bj) bj.addEventListener('click', () => this.renderJobs());
+    const br = $('#btn-boardreq'); if (br) br.addEventListener('click', () => this.renderBoardReq());
+    const bs = $('#btn-staff'); if (bs) bs.addEventListener('click', () => this.renderStaff());
+    const bd = $('#btn-disc'); if (bd) bd.addEventListener('click', () => this.renderDisc());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
     $('#btn-team').addEventListener('click', () => this.renderTeam());
     $('#btn-team-back').addEventListener('click', () => this.show('home'));
@@ -341,10 +347,12 @@ export class Game {
         return true;
       }
     }
+    try { BOARD.tick(this.S).forEach(l => news.push(l)); } catch(e){}
     // الراتب الشهري بيتقبض مع الجولات
     if (sync.delta > 0 && this.S.wage && this.S.career && this.S.career.status === 'manager'){
       this.S.budget = (this.S.budget || 0) + this.S.wage * sync.delta;
-      news.push(`قبضت راتبك عن ${sync.delta} جولة: ${JOBS.moneyK(this.S.wage)} في الشهر، وميزانيتك بقت ${JOBS.money(this.S.budget)}.`);
+      const pay = STAFF.payrollTick(this.S, sync.delta);
+      news.push(`قبضت راتبك عن ${sync.delta} جولة: ${JOBS.moneyK(this.S.wage)} في الشهر${pay ? `، ودفعت ${JOBS.money(pay)} للجهاز الفني` : ''}، وميزانيتك بقت ${JOBS.money(this.S.budget)}.`);
     }
     // عرض من نادي أجنبي لما نتايجه تتحسن
     if (this.S.league && this.S.clubId){
@@ -669,6 +677,7 @@ export class Game {
         this.S.transfers = this.S.transfers || [];
         this.S.transfers.push({ in: p.name, out: null, price, when: now() });
         L.save(this.S);
+        try { BOARD.onSigning(this.S); } catch(e){}
         this.renderSquad(`اشتريت ${p.name} من ${p.club} بـ${this.moneyText(price)}. بقى على الدكة.`);
       });
       box.appendChild(b);
@@ -832,6 +841,8 @@ export class Game {
     if (trb) trb.textContent = tr ? `خزانة البطولات (${tr})` : 'خزانة البطولات';
     const db = $('#btn-daily');
     if (db) db.textContent = (this.S.daily && this.S.daily.done) ? 'تحدي اليوم (خلص)' : 'تحدي اليوم';
+    const discBtn = $('#btn-disc');
+    if (discBtn){ const n2 = (this.S.incidents || []).filter(i => !i.handled).length; discBtn.textContent = n2 ? `مساءلة اللاعبين (${n2})` : 'مساءلة اللاعبين'; }
     const jobs = this.S.jobOffers || [];
     const bjob = $('#btn-jobs');
     if (bjob) bjob.textContent = jobs.length ? `عروض الأندية الأجنبية (${jobs.length})` : 'عروض الأندية الأجنبية';
@@ -1636,6 +1647,7 @@ export class Game {
         up.type = 'button';
         up.addEventListener('click', () => {
           const r = EXTRAS.promoteYouth(this.S, p.id);
+          if (r.ok){ try { BOARD.onYouth(this.S); } catch(e){} }
           const acAch = r.ok ? EXTRAS.unlock(this.S, 'academyStar') : null;
           L.save(this.S);
           this.renderAcademy(acAch ? `${r.msg} إنجاز جديد: ${acAch}!` : r.msg);
@@ -1989,6 +2001,149 @@ export class Game {
     }
     lines.push(CONT.needsText(cont, clubId));
     lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- الجهاز الفني وكلام الماتش ----------
+  renderStaff(){
+    const body = $('#staff-body');
+    if (!body) return;
+    STAFF.ensure(this.S);
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', `الجهاز الفني. ميزانيتك: ${this.moneyText(this.S.budget || 0)}.`));
+    for (const role of Object.keys(STAFF.ROLES)){
+      const cur = this.S.staff[role];
+      const card = el('div', 'card');
+      card.appendChild(el('h3', null, `${STAFF.ROLES[role].label} — ${STAFF.ROLES[role].effect}`));
+      card.appendChild(el('p', null, cur ? `الحالي: ${cur.name}، مستوى ${cur.quality} من 3، بـ${Math.round(cur.cost / 1000)} ألف في الشهر.` : 'فاضي دلوقتي.'));
+      const row = el('div', 'choices');
+      const mk = (label, fn, cls) => { const b2 = el('button', 'big ' + (cls || ''), label); b2.type = 'button'; b2.addEventListener('click', fn); row.appendChild(b2); return b2; };
+      for (const cand of STAFF.CANDIDATES[role]){
+        if (cur && cur.id === cand.id) continue;
+        mk(`تعاقد مع ${cand.name} — مستوى ${cand.quality} — ${Math.round(cand.cost / 1000)} ألف`, () => {
+          const lines2 = STAFF.hire(this.S, role, cand);
+          L.save(this.S);
+          this.renderStaff();
+          lines2.forEach(l => this.narr.say(l));
+        });
+      }
+      if (cur) mk(`اسْتَغْنَى عن ${cur.name}`, () => {
+        const lines2 = STAFF.fire(this.S, role);
+        L.save(this.S);
+        this.renderStaff();
+        lines2.forEach(l => this.narr.say(l));
+      }, 'secondary');
+      card.appendChild(row);
+      body.appendChild(card);
+    }
+    const focusCard = el('div', 'card');
+    focusCard.appendChild(el('h3', null, 'تركيز التدريب'));
+    const frow = el('div', 'choices');
+    for (const key of Object.keys(STAFF.FOCUS)){
+      const b2 = el('button', 'big ' + (this.S.focus === key ? 'primary' : ''), `${STAFF.FOCUS[key].label} — ${STAFF.FOCUS[key].note}`);
+      b2.type = 'button';
+      b2.addEventListener('click', () => {
+        const lines2 = STAFF.setFocus(this.S, key);
+        L.save(this.S);
+        this.renderStaff();
+        lines2.forEach(l => this.narr.say(l));
+      });
+      frow.appendChild(b2);
+    }
+    focusCard.appendChild(frow);
+    body.appendChild(focusCard);
+
+    const talkCard = el('div', 'card');
+    talkCard.appendChild(el('h3', null, 'كلام قبل الماتش'));
+    const trow = el('div', 'choices');
+    for (const key of Object.keys(STAFF.TALKS)){
+      const b2 = el('button', 'big', `${STAFF.TALKS[key].label} — ${STAFF.TALKS[key].note}`);
+      b2.type = 'button';
+      b2.addEventListener('click', () => {
+        const lines2 = STAFF.talk(this.S, key);
+        L.save(this.S);
+        lines2.forEach(l => this.narr.say(l));
+      });
+      trow.appendChild(b2);
+    }
+    talkCard.appendChild(trow);
+    body.appendChild(talkCard);
+
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('staff', { focus: true });
+    STAFF.staffLines(this.S).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- مطالب مجلس الإدارة ----------
+  renderBoardReq(){
+    const body = $('#boardreq-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const b = BOARD.ensure(this.S);
+    const p = BOARD.progress(this.S);
+    body.appendChild(el('p', 'card', `مطالب الموسم ${b.season}:`));
+    const ul = el('ul', 'plain');
+    ul.appendChild(el('li', null, `الدوري: ${b.demands.league.text} — ${p.met.league ? 'تم' : 'لسه'}${p.pos ? ` (أنت ${p.pos} من ${p.size})` : ''}`));
+    ul.appendChild(el('li', null, `الكأس: ${b.demands.cup.text} — ${p.met.cup ? 'تم' : 'لسه'}`));
+    ul.appendChild(el('li', null, `${b.demands.signing.text} — ${p.met.signing ? 'تم' : 'لسه'}`));
+    ul.appendChild(el('li', null, `${b.demands.youth.text} — ${p.met.youth ? 'تم' : 'لسه'}`));
+    body.appendChild(ul);
+    body.appendChild(el('p', 'card', `تحذيرات المجلس: ${b.warnings} من 3. لو وصلت 3: خصم 10 مليون من الميزانية، وصبر المجلس ينزل. لو نفّذت كل المطالب: 15 مليون مكافأة، وتجديد عقدك موسم، وصبر كامل.`));
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('boardreq', { focus: true });
+    BOARD.demandsLines(this.S).forEach(l => this.narr.say(l));
+    BOARD.statusLines(this.S).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- مساءلة اللاعبين ----------
+  renderDisc(){
+    const body = $('#disc-body');
+    if (!body) return;
+    DISC.ensure(this.S);
+    body.innerHTML = '';
+    const list = (this.S.incidents || []);
+    body.appendChild(el('p', 'card', `معنويات الفريق: ${DISC.squadMood(this.S).text}`));
+    if (!list.length){
+      body.appendChild(el('p', null, 'مفيش حد محتاج مساءلة دلوقتي. لو حد أخد أحمر، أو ضيّع الماتش، هتلاقيه هنا بعد الماتش.'));
+    }
+    for (const inc of list){
+      const card = el('div', 'card');
+      card.appendChild(el('h3', null, `${inc.name} — ${inc.note}`));
+      card.appendChild(el('p', null, `معنوياته دلوقتي: ${DISC.moraleWord(this.S, inc.name)}.`));
+      const row = el('div', 'choices');
+      const mk = (label, fn, cls) => { const b2 = el('button', 'big ' + (cls || ''), label); b2.type = 'button'; b2.addEventListener('click', fn); row.appendChild(b2); return b2; };
+      const run = (fn) => {
+        const lines2 = fn(this.S, inc);
+        L.save(this.S);
+        this.renderDisc();
+        lines2.forEach(l => this.narr.say(l));
+      };
+      if (!inc.handled){
+        mk(`غرّمه 200 ألف على ${inc.name}`, () => run(DISC.fine));
+        mk(`نذّره`, () => run(DISC.warn), 'secondary');
+        mk(`استبعده من الماتش الجاي`, () => run(DISC.bench), 'secondary');
+        mk(`حطه في قائمة البيع`, () => run(DISC.sell), 'secondary');
+      } else {
+        card.appendChild(el('p', null, 'اتصرف، والقرار اتسجل.'));
+      }
+      card.appendChild(row);
+      body.appendChild(card);
+    }
+    if (this.S.benched && this.S.benched.length){
+      body.appendChild(el('p', 'card', `مستبعدين من الماتش الجاي: ${this.S.benched.join('، و')}.`));
+    }
+    if (this.S.transferList && this.S.transferList.length){
+      body.appendChild(el('p', 'card', `في قائمة البيع: ${this.S.transferList.map(x => x.name).join('، و')}.`));
+    }
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('disc', { focus: true });
+    DISC.incidentsLines(this.S).forEach(l => this.narr.say(l));
+    this.narr.say(DISC.squadMood(this.S).text);
   }
 
   // ---------- عروض الأندية الأجنبية ----------
