@@ -219,14 +219,17 @@ export function autoAdvanceIntl(intl){
       const round = intl.round;
       let mine = null;
       const roundFx = intl.fixtures.filter(x => x.round === round);
+      let pending = false;
       roundFx.forEach((f, i) => {
-        if (f.home === EGYPT || f.away === EGYPT) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
-        if (f.hs === null){ const r = detSim(intl.seed, round, i, f.home, f.away); f.hs = r.home; f.as = r.away; }
+        const isMine = f.home === EGYPT || f.away === EGYPT;
+        if (isMine) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
+        if (f.hs === null){
+          if (isMine){ pending = true; return; } // ماتش مصر مستني اللاعب
+          const r = detSim(intl.seed, round, i, f.home, f.away); f.hs = r.home; f.as = r.away;
+        }
       });
-      if (mine && mine.hs === null){
-        const f = intl.fixtures.find(x => x.round === round && x.home === mine.home && x.away === mine.away);
-        mine.hs = f.hs; mine.as = f.as;
-      }
+      if (pending){ intl.waiting = true; news.push({ kind: 'waiting', round, mine }); break; }
+      intl.waiting = false;
       intl.round++;
       if (intl.round > intl.totalRounds){
         intl.done = true;
@@ -241,11 +244,18 @@ export function autoAdvanceIntl(intl){
       const stage = intl.stage;
       let mine = null;
       const stageTies = intl.ties.filter(x => x.stage === stage);
+      let kPending = false;
       stageTies.forEach((t, i) => {
-        if (t.home === EGYPT || t.away === EGYPT) mine = { home: t.home, away: t.away, hs: t.hs, as: t.as, winner: null };
-        if (t.hs === null){ const r = detSim(intl.seed, (intl.stageIndex || 0) + 1, i, t.home, t.away); t.hs = r.home; t.as = r.away; }
+        const isMine = t.home === EGYPT || t.away === EGYPT;
+        if (isMine) mine = { home: t.home, away: t.away, hs: t.hs, as: t.as, winner: null };
+        if (t.hs === null){
+          if (isMine){ kPending = true; return; } // ماتش مصر مستني اللاعب
+          const r = detSim(intl.seed, (intl.stageIndex || 0) + 1, i, t.home, t.away); t.hs = r.home; t.as = r.away;
+        }
         if (!t.winner) t.winner = t.hs >= t.as ? t.home : t.away;
       });
+      if (kPending){ intl.waiting = true; news.push({ kind: 'waiting', stage, mine }); break; }
+      intl.waiting = false;
       if (mine){
         const t = intl.ties.find(x => x.stage === stage && x.home === mine.home && x.away === mine.away);
         mine.winner = t ? t.winner : null;
