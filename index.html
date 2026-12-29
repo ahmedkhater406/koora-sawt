@@ -55,9 +55,12 @@
       <button type="button" class="big" id="btn-cup">كأس النيل</button>
       <button type="button" class="big" id="btn-change-club">غيّر فريقك</button>
       <button type="button" class="big" id="btn-board">مجلس الإدارة والعقد</button>
+      <button type="button" class="big" id="btn-boardreq">مطالب مجلس الإدارة</button>
+      <button type="button" class="big" id="btn-disc">مساءلة اللاعبين</button>
       <button type="button" class="big" id="btn-squad">فريقي والسوق</button>
       <button type="button" class="big" id="btn-team">حالة الفريق كاملة</button>
       <button type="button" class="big" id="btn-training">التدريب</button>
+      <button type="button" class="big" id="btn-staff">الجهاز الفني وكلام الماتش</button>
       <button type="button" class="big" id="btn-bids">عروض الأندية على لاعيبتك</button>
       <button type="button" class="big" id="btn-jobs">عروض الأندية الأجنبية</button>
       <button type="button" class="big" id="btn-nation">منتخب مصر</button>
@@ -178,6 +181,18 @@
   </section>
 
   <!-- 5.9 الكارير المحفوظ -->
+  <section class="screen" id="screen-staff" hidden aria-labelledby="h-staff">
+    <h2 id="h-staff" tabindex="-1">الجهاز الفني وكلام الماتش</h2>
+    <div id="staff-body"></div>
+  </section>
+  <section class="screen" id="screen-boardreq" hidden aria-labelledby="h-boardreq">
+    <h2 id="h-boardreq" tabindex="-1">مطالب مجلس الإدارة</h2>
+    <div id="boardreq-body"></div>
+  </section>
+  <section class="screen" id="screen-disc" hidden aria-labelledby="h-disc">
+    <h2 id="h-disc" tabindex="-1">مساءلة اللاعبين</h2>
+    <div id="disc-body"></div>
+  </section>
   <section class="screen" id="screen-jobs" hidden aria-labelledby="h-jobs">
     <h2 id="h-jobs" tabindex="-1">عروض الأندية الأجنبية</h2>
     <div id="jobs-body"></div>
