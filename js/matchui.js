@@ -15,6 +15,7 @@ import * as APPEALS from './appeals.js';
 import * as POSTMATCH from './postmatch.js';
 import * as HOST from './hostcup.js';
 import * as FED from './federation.js';
+import * as STUDIO from './studio.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -88,6 +89,15 @@ export function installMatchUI(Game){
     if (unsettled.length){
       await this.narr.say(`${unsettled.join(' و')} دماغه مش في الفريق ومستواه هينزل شوية النهاردة.`);
     }
+    // المناسبات الكبيرة: حضور رؤساء الاتحادات
+    try {
+      const stage = (this.fixture && this.fixture.stage) || '';
+      const isFinal = /النهائي/.test(String(stage)) ||
+        (mode === 'cont' && this.S.continental && this.S.continental.stage === 'final') ||
+        (mode === 'confed' && this.S.confed && this.S.confed.stage === 'final') ||
+        (mode === 'host' && this.S.hostCup && this.S.hostCup.stage === 'final');
+      if (isFinal) for (const l of STUDIO.occasionLines('final')) await this.narr.say(l);
+    } catch(e){}
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
@@ -181,6 +191,11 @@ export function installMatchUI(Game){
       else if (p.role === 'MID') r += bonus.mid;
       else r += bonus.def;
       if (this.S.trainingBoost) r += this.S.trainingBoost;         // تدريب إضافي
+      const sb = this.S.studioBoost;
+      if (sb && Date.now() - (sb.when || 0) < 3 * 60 * 60 * 1000){
+        if (p.role === 'ATT') r += (sb.att || 0) * 1.5;
+        else if (p.role !== 'MID') r += (sb.def || 0) * 1.5;
+      }
       if (this.S.restFlag) r += 1;                                 // لاعبين مرتاحين
       if (this.S.matchEffect === 'closed') r -= 2;                 // من غير جمهور
       if (this.S.matchEffect === 'pressure') r -= 1.5;             // اللاعيبة تحت ضغط المجلس
@@ -302,6 +317,7 @@ export function installMatchUI(Game){
       if (r.pending){ this.busy = false; this.renderActions(r.pending); return; }
       if (r.halftime){
         this.busy = false;
+        await this.halftimeStudio();
         this.renderChoices([{ id: 'continue', label: 'ابدأ الشوط التاني' }], 'وقفة بين الشوطين.');
         return;
       }
@@ -856,6 +872,7 @@ export function installMatchUI(Game){
         oppShort: m.sides[1 - meIdx].club.short
       };
       await this.pressConference(pressCtx);
+      await this.fulltimeStudio();
       await this.boardroomAfter({ won: wonMatch, drew: drewMatch, lost: !wonMatch && !drewMatch, m });
       if (this._appealFiled){
         for (const l of APPEALS.filingLines(this.S, this._appealFiled)) await this.narr.say(l);
@@ -936,6 +953,75 @@ export function installMatchUI(Game){
     out.sort((a, b) => a.minute - b.minute);
     const score = `النتيجة النهائية: ${m.homeName} ${m.score[0]} مقابل ${m.score[1]} ${m.awayName}.`;
     return [score].concat(out.map(o => o.text));
+  };
+
+  // استوديو التحليل بين الشوطين
+  Game.prototype.halftimeStudio = async function(){
+    try {
+      const m = this.M;
+      if (!m) return;
+      this.overlay = true;
+      await this.narr.say(STUDIO.introLine('half'));
+      for (const l of STUDIO.statsLines(m, m.userSide)) await this.narr.say(l);
+      const q = STUDIO.halfQuestion(this.S);
+      const body = $('#boardroom-body');
+      if (!body) return;
+      body.innerHTML = '';
+      this.show('boardroom', { focus: true });
+      const p = document.createElement('p');
+      p.className = 'card'; p.textContent = q.q;
+      body.appendChild(p);
+      await this.narr.say(q.q);
+      const picked = await new Promise(resolve => {
+        const row = document.createElement('div'); row.className = 'choices';
+        q.opts.forEach(o => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'big'; b.textContent = o.t;
+          b.addEventListener('click', () => { row.innerHTML = ''; resolve(o); });
+          row.appendChild(b);
+        });
+        body.appendChild(row);
+        const f = row.querySelector('button'); if (f) f.focus();
+      });
+      for (const l of STUDIO.apply(this.S, picked)) await this.narr.say(l);
+      L.save(this.S);
+      this.overlay = false;
+      this.show('match', { focus: false });
+    } catch(e){ this.overlay = false; this.show('match', { focus: false }); }
+  };
+
+  // استوديو بعد الماتش
+  Game.prototype.fulltimeStudio = async function(){
+    try {
+      const m = this.M;
+      if (!m) return;
+      this.overlay = true; this.paused = true;
+      const body = $('#boardroom-body');
+      if (!body) return;
+      body.innerHTML = '';
+      this.show('boardroom', { focus: true });
+      await this.narr.say(STUDIO.introLine('full'));
+      for (const l of STUDIO.statsLines(m, m.userSide)) await this.narr.say(l);
+      const q = STUDIO.fullQuestion(this.S);
+      const p = document.createElement('p'); p.className = 'card'; p.textContent = q.q;
+      body.appendChild(p);
+      await this.narr.say(q.q);
+      const picked = await new Promise(resolve => {
+        const row = document.createElement('div'); row.className = 'choices';
+        q.opts.forEach(o => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'big'; b.textContent = o.t;
+          b.addEventListener('click', () => { row.innerHTML = ''; resolve(o); });
+          row.appendChild(b);
+        });
+        body.appendChild(row);
+        const f = row.querySelector('button'); if (f) f.focus();
+      });
+      for (const l of STUDIO.apply(this.S, picked)) await this.narr.say(l);
+      L.save(this.S);
+      this.overlay = false; this.paused = false;
+      this.show('match', { focus: false });
+    } catch(e){ this.overlay = false; this.paused = false; this.show('match', { focus: false }); }
   };
 
   // ---------- اجتماع مجلس الإدارة بعد الماتش ----------
