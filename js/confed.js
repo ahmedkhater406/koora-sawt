@@ -148,6 +148,23 @@ function advance(c){
   }
 }
 
+// لو مصر ما اتأهلتش: القرعة بتتعمل من غيرها، والبطولة بتكمل
+export function drawWithoutEgypt(c){
+  const others = NATIONS.filter(n => n.id !== EGYPT).sort((a, b) => rating(b.id) - rating(a.id)).slice(0, 8).map(n => n.id);
+  const drawn = drawGroups(CONFED_NAME, others.map(id => nameOf(id)), 2, (c.seed || 1) + 77);
+  c.groups = drawn.groups.map(g => {
+    const nations = g.teams.map(nm => others.find(id => nameOf(id) === nm)).filter(Boolean);
+    return { name: g.name, nations, fixtures: groupFixtures(nations) };
+  });
+  c.drawLines = drawn.lines;
+  c.drawHeard = false;
+  c.stage = 'groups';
+  c.round = 1;
+  c.out = true;
+  c.dueAt = now() + ROUND_MS;
+  return c;
+}
+
 export function recordUserResult(c, id, hs, as, pensWinnerId){
   if (!c) return null;
   if (c.stage === 'qual'){
@@ -158,7 +175,7 @@ export function recordUserResult(c, id, hs, as, pensWinnerId){
     else if (hs < as) q.winner = q.away;
     else if (pensWinnerId) { q.winner = pensWinnerId; q.pens = true; }
     c.played = (c.played || 0) + 1;
-    if (q.winner !== id){ c.out = true; c.done = true; c.stage = 'done'; }
+    if (q.winner !== id){ drawWithoutEgypt(c); }
     else { c.stage = 'groups'; c.round = 1; c.dueAt = now() + ROUND_MS; }
     return q;
   }
