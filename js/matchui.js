@@ -16,6 +16,7 @@ import * as POSTMATCH from './postmatch.js';
 import * as HOST from './hostcup.js';
 import * as FED from './federation.js';
 import * as STUDIO from './studio.js';
+import * as WORLD from './world.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -45,10 +46,10 @@ export function installMatchUI(Game){
     const injured = isIntl ? [] : CAREER.injuredNames(this.S);
     const intlKnockout = isIntl && this.S.intl && this.S.intl.format === 'knockout';
     L.save(this.S);
-    this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
+    this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || mode === 'world' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
-    this.needsWinner = mode === 'challenge' ? false : mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups') || (mode === 'host' && this.S.hostCup && this.S.hostCup.stage !== 'groups');
+    this.needsWinner = mode === 'challenge' ? false : mode === 'cup' || mode === 'friendly' || mode === 'world' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups') || (mode === 'host' && this.S.hostCup && this.S.hostCup.stage !== 'groups');
     this.fixture = fixture;
     this.userSide = userSide;
     this.saveMatch();
@@ -59,6 +60,7 @@ export function installMatchUI(Game){
       if (b && b.note && b.note.length) this._staffNote = b.note.join('، ');
     } catch(e){}
     this._crowdMood = null;
+    this._halfStudioDone = false;
     this._crowdSaid = {};
     this._derbySaid = false;
     await this.sound.unlock();
@@ -314,10 +316,14 @@ export function installMatchUI(Game){
       this.saveMatch();
       if (this.M.done) break;
       if (this.overlay){ this.busy = false; this.pending = r.pending || null; return; }
+      // الاستوديو بين الشوطين بيشتغل قبل أي حاجة تانية في نص الوقت
+      if (r.halftime && !this._halfStudioDone){
+        this._halfStudioDone = true;
+        await this.halftimeStudio();
+      }
       if (r.pending){ this.busy = false; this.renderActions(r.pending); return; }
       if (r.halftime){
         this.busy = false;
-        await this.halftimeStudio();
         this.renderChoices([{ id: 'continue', label: 'ابدأ الشوط التاني' }], 'وقفة بين الشوطين.');
         return;
       }
@@ -536,6 +542,18 @@ export function installMatchUI(Game){
       line = level
         ? `خرجت والنتيجة متعادلة، والانسحاب بيتحسب للخصم. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}، والخصم كمل. الماتش خلص ومينفعش يتلعب تاني.`
         : `خرجت من الماتش، والنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. الماتش خلص خلاص ومينفعش يتلعب تاني.`;
+    } else if (this.mode === 'world' && this.fixture && this.worldId){
+      // الانسحاب في البطولات اللي بتلف: لو متعادل، الخصم بيكمل
+      const level = sh === sa;
+      const pensId = level ? (me === 0 ? this.fixture.away : this.fixture.home) : null;
+      this.fixture.hs = sh; this.fixture.as = sa;
+      try { WORLD.recordUserResult(this.S, this.worldId, this.S.clubId, sh, sa, pensId); } catch(e){}
+      const wname = WORLD.compById(this.worldId) ? WORLD.compById(this.worldId).name : 'البطولة';
+      this.pushEvent(`${wname} (انسحاب): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      counted = true;
+      line = level
+        ? `خرجت والنتيجة متعادلة، والانسحاب بيتحسب للخصم. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}، والخصم كمل في ${wname}.`
+        : `خرجت من ماتش ${wname}، والنتيجة اتحسبت زي ما هي: ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. الماتش خلص ومينفعش يتلعب تاني.`;
     } else {
       line = 'خرجت من الماتش الودي. الودي مش بيتحسب في أي بطولة.';
     }
@@ -660,6 +678,16 @@ export function installMatchUI(Game){
         this.pushEvent(`كسبت ${CONT.CONT_NAME}! المكافأة 8 مليون جنيه.`);
       }
       L.save(this.S);
+    }
+    if (this.mode === 'world' && this.fixture && this.worldId){
+      try {
+        const pensId = shootoutWinner === null ? null : (shootoutWinner === 0 ? this.fixture.home : this.fixture.away);
+        this.fixture.hs = sh; this.fixture.as = sa;
+        WORLD.recordUserResult(this.S, this.worldId, this.S.clubId, sh, sa, pensId);
+        const wname = WORLD.compById(this.worldId) ? WORLD.compById(this.worldId).name : 'البطولة';
+        this.pushEvent(`${wname}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+        L.save(this.S);
+      } catch(e){}
     }
     // هدافين الموسم
     if (!this.S.scorers) this.S.scorers = {};
