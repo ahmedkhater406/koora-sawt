@@ -85,6 +85,7 @@ export class Game {
     const bw = $('#btn-wages'); if (bw) bw.addEventListener('click', () => this.renderWages());
     const ba = $('#btn-appeals'); if (ba) ba.addEventListener('click', () => this.renderAppeals());
     const bwk = $('#btn-week'); if (bwk) bwk.addEventListener('click', () => this.renderWeek());
+    const bch = $('#btn-challenge'); if (bch) bch.addEventListener('click', () => this.renderChallenge());
     const bm = $('#btn-meeting'); if (bm) bm.addEventListener('click', () => this.renderMeeting());
     const bd = $('#btn-disc'); if (bd) bd.addEventListener('click', () => this.renderDisc());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
@@ -2038,6 +2039,94 @@ export class Game {
     }
     lines.push(CONT.needsText(cont, clubId));
     lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- تحدي مع صاحبك ----------
+  challengeTeams(ch){
+    const h = CLUB_BY_ID[ch.home], a = CLUB_BY_ID[ch.away];
+    return { homeName: h ? h.name : (ch.homeName || ch.home), awayName: a ? a.name : (ch.awayName || ch.away) };
+  }
+
+  renderChallenge(){
+    const body = $('#challenge-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const ch = this.S.challenge;
+    const sayCode = (code) => String(code || '').split('').join(' ');
+    if (ch && ch.code){
+      const t = this.challengeTeams(ch);
+      body.appendChild(el('p', 'card', `كود التحدي: ${sayCode(ch.code)}. الكود صالح 7 أيام، وقوله لصاحبك في التليفون عادي — ده كود ماتش مش كود كارير.`));
+      body.appendChild(el('p', null, `الماتش: ${t.homeName} ضد ${t.awayName}. أنت بتلعب ${ch.slot === 'b' ? 'الفريق التاني' : 'الفريق الأول'}.`));
+      const other = ch.other || null;
+      const theirs = other ? (ch.slot === 'a' ? other.b : other.a) : null;
+      body.appendChild(el('p', 'card', theirs
+        ? `صاحبك لعب وطلع ${theirs.hs} مقابل ${theirs.as}.`
+        : 'لسه صاحبك ما لعبش. لما يلعب هتلاقي نتيجته هنا.'));
+      const row = el('div', 'choices');
+      const mk = (label, fn, cls) => { const b2 = el('button', 'big ' + (cls || ''), label); b2.type = 'button'; b2.addEventListener('click', fn); row.appendChild(b2); return b2; };
+      mk('العب الماتش', () => {
+        const isHome = ch.slot !== 'b';
+        this.startMatch(ch.home, ch.away, isHome ? 0 : 1, 'challenge', { home: ch.home, away: ch.away });
+      });
+      mk('حدّث نتيجة صاحبك', async () => {
+        const fresh = await SERVER.getChallenge(ch.code);
+        if (fresh){ this.S.challenge = Object.assign({}, ch, { other: fresh }); L.save(this.S); this.renderChallenge(); }
+        else this.narr.say('مش لاقي التحدي. اتأكد إن الكود صح وإن النت صالح.');
+      }, 'secondary');
+      mk('تحدي جديد', () => { this.S.challenge = null; L.save(this.S); this.renderChallenge(); }, 'secondary');
+      body.appendChild(row);
+      const bk = el('button', 'big secondary', 'رجوع للقائمة');
+      bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+      body.appendChild(bk);
+      this.show('challenge', { focus: true });
+      this.narr.say(`كود التحدي ${sayCode(ch.code)}. الماتش ${t.homeName} ضد ${t.awayName}.`);
+      return;
+    }
+
+    body.appendChild(el('p', 'card', 'تحدي مع صاحبك: واحد يعمل كود، التاني يدخله، والاتنين يلعبوا نفس الماتش، وكل واحد يسمع نتيجة التاني.'));
+    const row = el('div', 'choices');
+    const mk = (label, fn, cls) => { const b2 = el('button', 'big ' + (cls || ''), label); b2.type = 'button'; b2.addEventListener('click', fn); row.appendChild(b2); return b2; };
+    mk('اعمل تحدي جديد', async () => {
+      if (!this.S.clubId){ this.narr.say('اختار فريق الأول.'); return; }
+      const others = CLUBS.filter(c => c.id !== this.S.clubId);
+      const opp = others[Math.floor(Math.random() * others.length)];
+      const my = CLUB_BY_ID[this.S.clubId];
+      this.narr.say('بجيب كود التحدي.');
+      const r = await SERVER.createChallenge({ home: this.S.clubId, away: opp.id, homeName: my.name, awayName: opp.name, seed: Date.now() % 1000000 });
+      if (!r){ this.narr.say('مقدرتش أعمل التحدي دلوقتي. اتأكد من النت وجرب تاني.'); return; }
+      this.S.challenge = { code: r.code, slot: 'a', home: this.S.clubId, away: opp.id, homeName: my.name, awayName: opp.name };
+      L.save(this.S);
+      this.renderChallenge();
+    });
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'challenge-code-input';
+    inp.setAttribute('aria-label', 'كود التحدي');
+    inp.setAttribute('inputmode', 'text');
+    inp.setAttribute('autocomplete', 'off');
+    inp.placeholder = 'اكتب كود التحدي';
+    inp.maxLength = 6;
+    inp.style.fontSize = '1.2rem';
+    inp.style.padding = '0.6rem';
+    inp.style.width = '100%';
+    body.appendChild(inp);
+    mk('ادخل كود التحدي', async () => {
+      const code = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length < 6){ this.narr.say('الكود 6 حروف أو أرقام. اكتبه كامل.'); return; }
+      this.narr.say('بدوّر على التحدي.');
+      const fresh = await SERVER.getChallenge(code);
+      if (!fresh){ this.narr.say('مفيش تحدي بالكود ده. اتأكد من الكود وجرب تاني.'); return; }
+      this.S.challenge = { code: fresh.code, slot: 'b', home: fresh.home, away: fresh.away, homeName: fresh.homeName, awayName: fresh.awayName, other: fresh };
+      L.save(this.S);
+      this.renderChallenge();
+      this.narr.say(`لقيت التحدي: ${fresh.homeName} ضد ${fresh.awayName}.`);
+    });
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    row.appendChild(bk);
+    body.appendChild(row);
+    this.show('challenge', { focus: true });
+    this.narr.say('تحدي مع صاحبك. تقدر تعمل كود وتقوله له، أو تدخل كود جالك منه.');
   }
 
   // ---------- الأسبوع الجاي ----------
