@@ -130,22 +130,20 @@ export function tick(S, tMs, clubId){
         if (tie.winner) continue;
         const mine = !!clubId && (tie.home === clubId || tie.away === clubId);
         if (tie.hs === null || tie.hs === undefined){
-          if (mine) continue; // ماتش اللاعب ما بيتلعبش من غيره أبداً
           const r = simTie(tie.home, tie.away);
           tie.hs = r.hs; tie.as = r.as; tie.pens = r.pens; tie.winner = r.winner;
           award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, tie.hs === tie.as);
+          if (mine){
+            const gf = tie.home === clubId ? tie.hs : tie.as;
+            const ga = tie.home === clubId ? tie.as : tie.hs;
+            events.push({ type: 'userAuto', compId: cfg.id, name: cfg.name, stage: stageLabel(c), opp: tie.home === clubId ? tie.away : tie.home, gf: gf, ga: ga, pens: tie.pens, won: tie.winner === clubId, edition: c.edition });
+          }
         } else {
           tie.pens = tie.hs === tie.as;
           tie.winner = tie.hs > tie.as ? tie.home : tie.as > tie.hs ? tie.away : (Math.random() < 0.5 ? tie.home : tie.away);
           award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, tie.hs === tie.as);
         }
       }
-      if (c.ties.some(t => !t.winner)){
-        // الدور واقف على ماتش اللاعب: البطولة بتستناه، والباقي بيكمل في بطولاته
-        if (!c.waiting){ c.waiting = true; events.push({ type: 'waiting', compId: cfg.id, name: cfg.name, stage: stageLabel(c) }); }
-        break;
-      }
-      c.waiting = false;
       const beforeStage = c.stage;
       advance(cfg, c);
       if (c.done && c.champ){
@@ -235,14 +233,9 @@ export function calendarLines(S, clubId, tMs){
     }
     const tie = clubId ? userTie(c, clubId) : null;
     const mins = Math.max(1, Math.round((c.dueAt - t) / 60000));
-    let line;
-    if (c.waiting && tie){
-      line = `${cfg.name} (${cfg.level}) — النسخة ${c.edition}، ${stageLabel(c)}، والبطولة مستنية ماتشك إنت مع ${nameOf(tie.home === clubId ? tie.away : tie.home)}، ومش هتتقدم غير لما تلعبه`;
-    } else {
-      line = `${cfg.name} (${cfg.level}) — النسخة ${c.edition}، ${stageLabel(c)}، وبتتقفل بعد ${mins} دقيقة`;
-      if (tie) line += `، وفريقك بيلعب مع ${nameOf(tie.home === clubId ? tie.away : tie.home)}`;
-      else line += '، وفريقك مش في الدور ده';
-    }
+    let line = `${cfg.name} (${cfg.level}) — النسخة ${c.edition}، ${stageLabel(c)}، وبتتقفل بعد ${mins} دقيقة`;
+    if (tie) line += `، وفريقك بيلعب مع ${nameOf(tie.home === clubId ? tie.away : tie.home)}، ولو ما لعبتهوش بيتحسب لوحده وأنا بقولك النتيجة`;
+    else line += '، وفريقك مش في الدور ده';
     lines.push(line + '.');
   }
   const past = [];
@@ -252,8 +245,6 @@ export function calendarLines(S, clubId, tMs){
   }
   if (past.length) lines.push(`آخر الأبطال: ${past.join('. و')}.`);
   lines.push(...rankLines(S, clubId, 3));
-  const waiting = COMPS.filter(cfg => S.world.comps[cfg.id] && S.world.comps[cfg.id].waiting && userTie(S.world.comps[cfg.id], clubId));
-  if (waiting.length) lines.push(`بطولات مستنية ماتشك إنت: ${waiting.map(x => x.name).join('، و')}. العبهم وأنا بكمّل باقي العالم.`);
   return lines;
 }
 
@@ -266,7 +257,6 @@ export function eventLine(ev){
   if (ev.type === 'champ'){
     return `${ev.name}: النسخة ${ev.edition} خلصت، والبطل ${nameOf(ev.champ)}${ev.mine ? ' — وهو فريقك' : ''}.`;
   }
-  if (ev.type === 'waiting') return `${ev.name}: ${ev.stage} واقف على ماتشك إنت. البطولة بتستناك، وباقي البطولات ماشية.`;
   if (ev.type === 'newEdition') return `${ev.name}: النسخة ${ev.edition} بدأت حالاً، والبطولات بتلف واحدة ورا التانية.`;
   return '';
 }
