@@ -293,6 +293,38 @@ export function trophyLine(t){
   return `${t.name}${t.note ? ' — ' + t.note : ''}`;
 }
 
+// ---------- سجل المواجهات مع كل خصم ----------
+export function updateH2H(S, oppId, gf, ga){
+  ensure(S);
+  S.h2h = S.h2h || {};
+  if (!oppId) return;
+  const r = S.h2h[oppId] || (S.h2h[oppId] = { w: 0, d: 0, l: 0, gf: 0, ga: 0, last: 0 });
+  r.gf += gf; r.ga += ga;
+  if (gf > ga) r.w++; else if (gf < ga) r.l++; else r.d++;
+  r.last = Date.now();
+  return r;
+}
+
+export function h2hLines(S, nameOf, limit = 8){
+  ensure(S);
+  const rows = Object.keys(S.h2h || {}).map(id => ({ id, ...S.h2h[id] }))
+    .sort((a, b) => (b.w + b.d + b.l) - (a.w + a.d + a.l));
+  const lines = [];
+  if (!rows.length) return ['لسه ما لعبتش ماتشات، فمفيش سجل مواجهات.'];
+  let w = 0, d = 0, l = 0, gf = 0, ga = 0;
+  for (const r of rows){ w += r.w; d += r.d; l += r.l; gf += r.gf; ga += r.ga; }
+  lines.push(`إجمالي مواجهاتك: ${w + d + l} ماتش، ${w} فوز و${d} تعادل و${l} خسارة، سجلت ${gf} وجالك ${ga}.`);
+  rows.slice(0, limit).forEach(r => {
+    lines.push(`مع ${nameOf(r.id)}: ${r.w} فوز و${r.d} تعادل و${r.l} خسارة، ${r.gf} مقابل ${r.ga}.`);
+  });
+  const byEdge = rows.slice().sort((a, b) => (a.w - a.l) - (b.w - b.l));
+  const tough = byEdge[0];
+  if (tough && tough.l > 0) lines.push(`أصعب خصم ليك: ${nameOf(tough.id)} — ${tough.l} خسارة مقابل ${tough.w} فوز.`);
+  const easy = byEdge[byEdge.length - 1];
+  if (easy && easy !== tough && easy.w > 0) lines.push(`أسهل خصم ليك: ${nameOf(easy.id)} — ${easy.w} فوز و${easy.l} خسارة.`);
+  return lines;
+}
+
 // ---------- السجلات والإنجازات ----------
 export const ACHIEVEMENTS = [
   { id: 'firstWin',   name: 'أول فوز',              note: 'اكسب أول ماتش ليك' },
