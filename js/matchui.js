@@ -607,7 +607,9 @@ export function installMatchUI(Game){
         EXTRAS.addTrophy(this.S, cupName, 'كأس', 'البطل');
         L.save(this.S);
         await this.narr.say(C.cupCeremonyWin(myShort, coach));
+        const cupAch = EXTRAS.unlock(this.S, 'cupWinner');
         await this.narr.say(`${cupName} بقى في خزانة البطولات.`);
+        if (cupAch){ try { this.sound.rewardJingle(); } catch(e){} await this.narr.say(`إنجاز جديد: ${cupAch}!`); }
       } else {
         try { this.sound.boo(); } catch(e){}
         await this.narr.say(C.cupCeremonyLose(myShort, oppShort));
@@ -650,6 +652,23 @@ export function installMatchUI(Game){
 
     // لياقة اللاعيبة بعد الماتش
     try { CAREER.afterMatchFitness(this.S, meSide.xi.map(p => p.name)); L.save(this.S); } catch(e){}
+    // السجلات والإنجازات
+    try {
+      const stk = L.streakFor(this.S.league, this.S.clubId) || {};
+      const rec = EXTRAS.afterMatchRecords(this.S, {
+        won: wonMatch, drew: drewMatch, gf: meIdx === 0 ? sh : sa, conceded,
+        oppShort: m.sides[1 - meIdx].club.short, winStreak: stk.result === 'W' ? stk.count : 0
+      });
+      const unlocked = EXTRAS.checkAchievements(this.S, {
+        won: wonMatch, gf: meIdx === 0 ? sh : sa, conceded,
+        winStreak: stk.result === 'W' ? stk.count : 0
+      });
+      L.save(this.S);
+      for (const name of unlocked){
+        try { this.sound.rewardJingle(); } catch(e){}
+        await this.narr.say(`إنجاز جديد: ${name}!`);
+      }
+    } catch(e){}
     // مزاج الجمهور بيتحرك مع النتايج
     const fanDelta = wonMatch ? (Math.abs(sh - sa) >= 3 ? 6 : 3) : (drewMatch ? 0 : -4);
     this.S.fans = Math.max(0, Math.min(100, (this.S.fans || 60) + fanDelta));
