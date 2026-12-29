@@ -9,6 +9,7 @@ import * as INTL from './intl.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
+import * as CONT from './continental.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -58,6 +59,7 @@ export class Game {
     $('#btn-resume').addEventListener('click', () => this.resumeMatch());
     $('#btn-next-league').addEventListener('click', () => { this.kind = 'league'; this.playCompetitionMatch(false); });
     $('#btn-next-cup').addEventListener('click', () => { this.kind = 'cup'; this.playCompetitionMatch(false); });
+    const bc = $('#btn-cont'); if (bc) bc.addEventListener('click', () => this.openContinental());
     $('#btn-all-comps').addEventListener('click', () => this.renderComps());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
@@ -333,6 +335,19 @@ export class Game {
         this.narr.say('الماتش بدأ لوحده في ميعاده. النظام هو اللي بيمشي البطولة مش إنت.');
         this.playCompetitionMatch(false);
         return true;
+      }
+    }
+    const contNow = this.S.continental;
+    if (contNow && !contNow.done){
+      const adv2 = CONT.autoAdvance(contNow, this.S.clubId);
+      if (adv2.length){
+        L.save(this.S);
+        adv2.slice(-2).forEach(a2 => {
+          const oppId = a2.home === this.S.clubId ? a2.away : a2.home;
+          const gf = a2.home === this.S.clubId ? a2.hs : a2.as;
+          const ga = a2.home === this.S.clubId ? a2.as : a2.hs;
+          news.push(`كأس أبطال القارات: ${CONT.stageLabel(contNow)} مع ${CONT.nameOf(oppId)} خلصت لوحدها ${gf} مقابل ${ga}.`);
+        });
       }
     }
     const cup = this.S.cup;
@@ -740,6 +755,27 @@ export class Game {
         extra += ` وفي الكأس ماتش ${cup.stage} ضد ${opp.name}.`;
       } else {
         cpBtn.hidden = true;
+      }
+    }
+    // كأس أبطال القارات
+    if (this.S.clubId && !this.S.continental) this.S.continental = CONT.newContinental(this.S.clubId, (this.S.seasonSeed || Date.now()));
+    const cont = this.S.continental;
+    const contBtn = $('#btn-cont');
+    if (cont && contBtn){
+      if (cont.done){
+        contBtn.hidden = false;
+        contBtn.textContent = `كأس أبطال القارات (خلصت${cont.champ === this.S.clubId ? ' — كسبتها' : ''})`;
+        extra += cont.champ === this.S.clubId ? ' وأنت بطل كأس أبطال القارات.' : '';
+      } else {
+        const fx2 = cont.stage === 'groups' ? CONT.userGroupFixture(cont, this.S.clubId) : CONT.userTie(cont, this.S.clubId);
+        contBtn.hidden = false;
+        if (fx2){
+          const oppId = fx2.home === this.S.clubId ? fx2.away : fx2.home;
+          contBtn.textContent = `العب ${CONT.stageLabel(cont)} — كأس أبطال القارات ضد ${CONT.shortOf(oppId)}`;
+          extra += ` وفي كأس أبطال القارات، ${CONT.stageLabel(cont)}، ضد ${CONT.nameOf(oppId)}. ${CONT.needsText(cont, this.S.clubId)}`;
+        } else {
+          contBtn.textContent = 'كأس أبطال القارات';
+        }
       }
     }
     const inj = CAREER.injuredNames(this.S);
@@ -1832,6 +1868,99 @@ export class Game {
     this.narr.say(club
       ? `الكارير. فريقك ${club.name}، الجولة ${S.league ? Math.min(S.league.round, S.league.totalRounds) : 1} من ${S.league ? S.league.totalRounds : 0}. ${S.savedAt ? 'آخر حفظ ' + L.endsText(S.savedAt) : ''}. الكارير بيتحفظ لوحده بعد كل ماتش، ولو قفلت ورجعت هتلاقيه زي ما هو.`
       : 'لسه مفيش كارير محفوظ.');
+  }
+
+  // ---------- كأس أبطال القارات ----------
+  openContinental(){
+    if (!this.S.clubId) return;
+    if (!this.S.continental) this.S.continental = CONT.newContinental(this.S.clubId, this.S.seasonSeed || Date.now());
+    this.renderContinental();
+  }
+
+  renderContinental(){
+    const cont = this.S.continental;
+    const body = $('#cont-body');
+    if (!cont || !body) return;
+    body.innerHTML = '';
+    try { this.sound.anthemContinental(); } catch(e){}
+    const clubId = this.S.clubId;
+    body.appendChild(el('p', 'card', `${CONT.CONT_NAME} — 16 نادي من كل قارات العالم. ${CONT.stageLabel(cont)}.`));
+
+    if (cont.done){
+      body.appendChild(el('p', 'card', cont.champ === clubId
+        ? 'أنت بطل كأس أبطال القارات. الكأس في خزانتك.'
+        : `البطل: ${CONT.nameOf(cont.champ || '')}. البطولة خلصت.`));
+      const nb = el('button', 'big primary', 'ابدأ بطولة جديدة');
+      nb.type = 'button';
+      nb.addEventListener('click', () => {
+        this.S.continental = CONT.newContinental(clubId, Date.now());
+        L.save(this.S);
+        this.renderContinental();
+        this.narr.say('بطولة جديدة بدأت. المجموعات اتوزعت من أول وجديد.');
+      });
+      body.appendChild(nb);
+      const bk = el('button', 'big secondary', 'رجوع للقائمة');
+      bk.type = 'button';
+      bk.addEventListener('click', () => this.show('home'));
+      body.appendChild(bk);
+      this.show('cont', { focus: true });
+      this.narr.say(cont.champ === clubId ? 'كأس أبطال القارات. أنت البطل.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`);
+      return;
+    }
+
+    // جدول مجموعته
+    const g = CONT.groupOf(cont, clubId);
+    if (g){
+      body.appendChild(el('h3', null, `مجموعة ${g.name}`));
+      const ul = el('ul', 'plain');
+      CONT.groupTable(g).forEach((r, i) => {
+        ul.appendChild(el('li', null, `${i + 1}: ${r.name} — ${r.pts} نقطة من ${r.p} ماتش، له ${r.gf} وعليه ${r.ga}`));
+      });
+      body.appendChild(ul);
+    }
+
+    const fx = cont.stage === 'groups' ? CONT.userGroupFixture(cont, clubId) : CONT.userTie(cont, clubId);
+    const info = el('p', 'card', CONT.needsText(cont, clubId) || CONT.othersLine(cont, clubId));
+    body.appendChild(info);
+
+    const box = el('div', 'choices');
+    if (fx){
+      const oppId = fx.home === clubId ? fx.away : fx.home;
+      const b = el('button', 'big primary', `العب ${CONT.stageLabel(cont)} ضد ${CONT.nameOf(oppId)}`);
+      b.type = 'button';
+      b.addEventListener('click', () => this.playContinental());
+      box.appendChild(b);
+    } else if (cont.stage === 'groups'){
+      box.appendChild(el('p', null, 'مفيش ماتش ليك في الجولة دي. اضغط رجوع، والجولة هتتحسب لوحدها.'));
+    }
+    const back = el('button', 'big secondary', 'رجوع للقائمة');
+    back.type = 'button';
+    back.addEventListener('click', () => this.show('home'));
+    box.appendChild(back);
+    body.appendChild(box);
+
+    this.show('cont', { focus: true });
+    const lines = [`كأس أبطال القارات. ${CONT.stageLabel(cont)}.`];
+    if (g){
+      const t = CONT.groupTable(g);
+      const mine = t.findIndex(r => r.id === clubId);
+      lines.push(`أنت ${mine + 1} في مجموعة ${g.name} بـ${t[mine].pts} نقطة من ${t[mine].p} ماتش.`);
+    }
+    if (fx){
+      const oppId = fx.home === clubId ? fx.away : fx.home;
+      lines.push(`الماتش الجاي ضد ${CONT.nameOf(oppId)}${fx.home === clubId ? '، وأنت على أرضك' : '، وبره أرضك'}.`);
+    }
+    lines.push(CONT.needsText(cont, clubId));
+    lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  playContinental(){
+    const cont = this.S.continental;
+    if (!cont || cont.done) return;
+    const fx = cont.stage === 'groups' ? CONT.userGroupFixture(cont, this.S.clubId) : CONT.userTie(cont, this.S.clubId);
+    if (!fx) return;
+    const userIsHome = fx.home === this.S.clubId;
+    this.startMatch(fx.home, fx.away, userIsHome ? 0 : 1, 'cont', fx);
   }
 
   playCompetitionMatch(simulate){
