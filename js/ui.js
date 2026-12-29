@@ -11,6 +11,7 @@ import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
 import * as CONT from './continental.js';
 import * as CONFED from './confed.js';
+import * as JOBS from './joboffers.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -71,6 +72,7 @@ export class Game {
     $('#btn-board').addEventListener('click', () => this.renderBoard());
     $('#btn-board-back').addEventListener('click', () => this.show('home'));
     $('#btn-squad').addEventListener('click', () => this.renderSquad());
+    const bj = $('#btn-jobs'); if (bj) bj.addEventListener('click', () => this.renderJobs());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
     $('#btn-team').addEventListener('click', () => this.renderTeam());
     $('#btn-team-back').addEventListener('click', () => this.show('home'));
@@ -337,6 +339,20 @@ export class Game {
         this.narr.say('الماتش بدأ لوحده في ميعاده. النظام هو اللي بيمشي البطولة مش إنت.');
         this.playCompetitionMatch(false);
         return true;
+      }
+    }
+    // الراتب الشهري بيتقبض مع الجولات
+    if (sync.delta > 0 && this.S.wage && this.S.career && this.S.career.status === 'manager'){
+      this.S.budget = (this.S.budget || 0) + this.S.wage * sync.delta;
+      news.push(`قبضت راتبك عن ${sync.delta} جولة: ${JOBS.moneyK(this.S.wage)} في الشهر، وميزانيتك بقت ${JOBS.money(this.S.budget)}.`);
+    }
+    // عرض من نادي أجنبي لما نتايجه تتحسن
+    if (this.S.league && this.S.clubId){
+      const pos = L.tableFor(this.S.league).findIndex(r => r.id === this.S.clubId) + 1;
+      const jo2 = JOBS.maybeOffer(this.S, pos);
+      if (jo2){
+        L.save(this.S);
+        news.push(`وصلك عرض من ${jo2.clubName} في ${jo2.country}. افتح عروض الأندية الأجنبية تسمع الشروط كلها.`);
       }
     }
     const cf = this.S.confed;
@@ -816,6 +832,14 @@ export class Game {
     if (trb) trb.textContent = tr ? `خزانة البطولات (${tr})` : 'خزانة البطولات';
     const db = $('#btn-daily');
     if (db) db.textContent = (this.S.daily && this.S.daily.done) ? 'تحدي اليوم (خلص)' : 'تحدي اليوم';
+    const jobs = this.S.jobOffers || [];
+    const bjob = $('#btn-jobs');
+    if (bjob) bjob.textContent = jobs.length ? `عروض الأندية الأجنبية (${jobs.length})` : 'عروض الأندية الأجنبية';
+    if (jobs.length){
+      const jo = jobs[0];
+      extra += ` عندك عرض من ${jo.clubName} في ${jo.country}، راتبه ${JOBS.moneyK(jo.wage)} في الشهر.`;
+    }
+    if (this.S.wage && this.S.career && this.S.career.status === 'manager') extra += ` راتبك ${JOBS.moneyK(this.S.wage)} في الشهر.`;
     const bb = $('#btn-bids');
     if (bb) bb.textContent = bids.length ? `عروض الأندية على لاعيبتك (${bids.length})` : 'عروض الأندية على لاعيبتك';
     const tb = $('#btn-training');
@@ -1965,6 +1989,57 @@ export class Game {
     }
     lines.push(CONT.needsText(cont, clubId));
     lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- عروض الأندية الأجنبية ----------
+  renderJobs(){
+    const body = $('#jobs-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const offers = this.S.jobOffers || [];
+    if (!offers.length){
+      body.appendChild(el('p', 'card', 'مفيش عروض جديدة دلوقتي. الأندية الأجنبية بتتابع نتايجك، وكل ما تكسب وتتقدم في الدوري العروض بتيجي.'));
+      const bk0 = el('button', 'big secondary', 'رجوع للقائمة');
+      bk0.type = 'button'; bk0.addEventListener('click', () => this.show('home'));
+      body.appendChild(bk0);
+      this.show('jobs', { focus: true });
+      this.narr.say('مفيش عروض جديدة دلوقتي. العروض بتيجي لما نتايجك تتحسن.');
+      return;
+    }
+    body.appendChild(el('p', 'card', `عندك ${offers.length} عرض. كل عرض فيه النادي وبلده والراتب ومدة العقد والهدف.`));
+    for (const o of offers){
+      const card = el('div', 'card');
+      card.appendChild(el('h3', null, `${o.clubName} — ${o.country}`));
+      card.appendChild(el('p', null, `راتب ${JOBS.moneyK(o.wage)} في الشهر، عقد ${o.seasons} مواسم، مكافأة توقيع ${JOBS.money(o.signOn)}، ميزانية ${JOBS.money(o.budget)}. الهدف: ${o.expectation}.`));
+      const row = el('div', 'choices');
+      const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); row.appendChild(b); return b; };
+      mk(`اقبل عرض ${o.clubName}`, () => {
+        const lines3 = JOBS.accept(this.S, o);
+        L.save(this.S);
+        this.renderHome();
+        setTimeout(() => this.syncServer(), 0);
+        lines3.forEach(l => this.narr.say(l));
+      });
+      mk(`تفاوض على راتب أعلى مع ${o.clubName}`, () => {
+        const r = JOBS.negotiate(this.S, o);
+        L.save(this.S);
+        this.renderJobs();
+        r.lines.forEach(l => this.narr.say(l));
+      }, 'secondary');
+      mk(`ارفض عرض ${o.clubName}`, () => {
+        const lines4 = JOBS.refuse(this.S, o);
+        L.save(this.S);
+        this.renderJobs();
+        lines4.forEach(l => this.narr.say(l));
+      }, 'secondary');
+      card.appendChild(row);
+      body.appendChild(card);
+    }
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('jobs', { focus: true });
+    offers.forEach(o => JOBS.offerLines(o).forEach(l => this.narr.say(l)));
   }
 
   // ---------- كأس القارات للمنتخبات ----------
