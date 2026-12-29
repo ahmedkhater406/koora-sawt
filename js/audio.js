@@ -210,6 +210,29 @@ export class Sound {
     }
   }
 
+  // تسلل: صفارة قصيرة وبعدها صفارة تانية خفيفة وجمهور بيفهم اللي حصل
+  offsideFlag(){
+    this.whistle();
+    this._tone({ freq: 2320, dur: 0.22, type: 'sine', gain: 0.15, vibrato: 30, delay: 0.42 });
+    this._noiseBurst({ dur: 0.55, type: 'lowpass', freq: 380, gain: 0.2, delay: 0.45 });
+  }
+
+  // إصابة: الجمهور بيهدى والملعب بيسكت شوية وبعدها بيرجع
+  injuryHush(){
+    const before = this.mood || 'calm';
+    this._noiseBurst({ dur: 0.9, type: 'lowpass', freq: 300, gain: 0.24 });
+    this._tone({ freq: 150, slideTo: 96, dur: 0.85, type: 'sine', gain: 0.12, delay: 0.05 });
+    try { this.setCrowdMood('quiet'); } catch(e){}
+    setTimeout(() => { try { this.setCrowdMood(before); } catch(e){} }, 4200);
+  }
+
+  // مراجعة الفيديو: نغمة توتر واطية لحد ما القرار يطلع
+  varDrone(){
+    this._tone({ freq: 110, dur: 1.7, type: 'triangle', gain: 0.14, vibrato: 4.5 });
+    this._tone({ freq: 220, dur: 1.7, type: 'sine', gain: 0.06, vibrato: 4.5, delay: 0.06 });
+    this._noiseBurst({ dur: 1.3, type: 'bandpass', freq: 520, q: 1.2, gain: 0.09 });
+  }
+
   post(){
     this._tone({ freq: 1180, dur: 0.7, type: 'sine', gain: 0.3 });
     this._tone({ freq: 1870, dur: 0.5, type: 'sine', gain: 0.16 });
