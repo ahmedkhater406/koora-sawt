@@ -45,7 +45,7 @@ export function installMatchUI(Game){
     this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
-    this.needsWinner = mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups');
+    this.needsWinner = mode === 'challenge' ? false : mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups');
     this.fixture = fixture;
     this.userSide = userSide;
     this.saveMatch();
@@ -579,6 +579,28 @@ export function installMatchUI(Game){
       L.advanceCup(this.S.cup, this.S.clubId);
       this.pushEvent(`كأس النيل: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
       L.save(this.S);
+    }
+    if (this.mode === 'challenge' && this.fixture){
+      try {
+        const ch = this.S.challenge;
+        if (ch && ch.code){
+          const slot = ch.slot || 'a';
+          const other = await SERVER.postChallengeResult(ch.code, slot, sh, sa);
+          this.S.challenge = Object.assign({}, ch, { posted: true, other });
+          L.save(this.S);
+          const meIsA = slot === 'a';
+          const mine = { hs: sh, as: sa };
+          const theirs = other ? (meIsA ? other.b : other.a) : null;
+          if (theirs){
+            const myGoals = meIsA ? mine.hs : mine.as;
+            const theirGoals = meIsA ? theirs.as : theirs.hs;
+            const line = myGoals > theirGoals ? 'كسبت التحدي!' : myGoals < theirGoals ? 'خسرت التحدي.' : 'التحدي انتهى بالتعادل.';
+            await this.narr.say(`صاحبك لعب نفس الماتش وطلع ${theirs.hs} مقابل ${theirs.as}. ${line}`);
+          } else {
+            await this.narr.say('نتيجتك اتسجلت في التحدي. صاحبك لما يلعب هتلاقي نتيجته في شاشة التحدي.');
+          }
+        }
+      } catch(e){}
     }
     if (this.mode === 'confed' && this.fixture){
       const cf = this.S.confed;
