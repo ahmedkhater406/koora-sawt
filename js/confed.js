@@ -6,7 +6,7 @@ import { detSim, hashStr, mulberry32 } from './deterministic.js';
 
 export const CONFED_NAME = 'كأس القارات';
 export const ROUND_MS = 40 * 60 * 1000;
-export const STAGES = { groups: 'دور المجموعات', sf: 'نصف النهائي', final: 'النهائي', done: 'خلصت' };
+export const STAGES = { qual: 'التصفيات', groups: 'دور المجموعات', sf: 'نصف النهائي', final: 'النهائي', done: 'خلصت' };
 export const EGYPT = 'egypt';
 
 const now = () => Date.now();
@@ -41,7 +41,11 @@ export function newConfed(seed){
     const nations = field.slice(i * 4, i * 4 + 4);
     return { name, nations, fixtures: groupFixtures(nations) };
   });
-  return { name: CONFED_NAME, seed: s, stage: 'groups', round: 1, groups, ko: { sf: [], final: null },
+  // تصفيات: مباراة واحدة قبل البطولة
+  const opp = field.find(id => id !== EGYPT) || 'morocco';
+  return { name: CONFED_NAME, seed: s, stage: 'qual', round: 1, groups,
+    qual: { round: 1, ties: [{ home: EGYPT, away: opp, hs: null, as: null, winner: null, pens: false, label: 'الملحق المؤهل' }] },
+    ko: { sf: [], final: null },
     startedAt: now(), dueAt: now() + ROUND_MS, done: false, champ: null, out: false, played: 0 };
 }
 
@@ -109,6 +113,10 @@ function buildKo(c){
 
 export function userTie(c, id){
   if (!c) return null;
+  if (c.stage === 'qual'){
+    const q = c.qual && c.qual.ties ? c.qual.ties[0] : null;
+    return q && !q.winner ? q : null;
+  }
   if (c.stage === 'sf') return (c.ko.sf || []).find(t => !t.winner && (t.home === id || t.away === id)) || null;
   if (c.stage === 'final'){ const f = c.ko.final; return f && !f.winner && (f.home === id || f.away === id) ? f : null; }
   return null;
@@ -140,6 +148,18 @@ function advance(c){
 
 export function recordUserResult(c, id, hs, as, pensWinnerId){
   if (!c) return null;
+  if (c.stage === 'qual'){
+    const q = c.qual.ties[0];
+    if (!q) return null;
+    q.hs = hs; q.as = as;
+    if (hs > as) q.winner = q.home;
+    else if (hs < as) q.winner = q.away;
+    else if (pensWinnerId) { q.winner = pensWinnerId; q.pens = true; }
+    c.played = (c.played || 0) + 1;
+    if (q.winner !== id){ c.out = true; c.done = true; c.stage = 'done'; }
+    else { c.stage = 'groups'; c.round = 1; c.dueAt = now() + ROUND_MS; }
+    return q;
+  }
   if (c.stage === 'groups'){
     const f = userGroupFixture(c, id);
     if (!f) return null;
@@ -167,6 +187,14 @@ export function autoAdvance(c, id){
   let guard = 0;
   while (c && !c.done && guard++ < 10){
     if (now() < (c.dueAt || 0)) break;
+    if (c.stage === 'qual'){
+      const q = userTie(c, id);
+      if (!q) break;
+      const r = simTie(c.seed, 31, 0, q.home, q.away);
+      out.push({ stage: 'qual', round: 1, home: q.home, away: q.away, hs: r.hs, as: r.as, pens: r.pens, winner: r.winner, mine: true });
+      recordUserResult(c, id, r.hs, r.as, r.winner);
+      continue;
+    }
     if (c.stage === 'groups'){
       const f = userGroupFixture(c, id);
       if (f && (f.hs === null || f.hs === undefined)){
@@ -195,12 +223,19 @@ export function autoAdvance(c, id){
 
 export function stageLabel(c){
   if (!c) return '';
+  if (c.stage === 'qual') return 'الملحق المؤهل — تصفيات كأس القارات، مباراة واحدة';
   if (c.stage === 'groups') return `دور المجموعات، الجولة ${c.round} من 3`;
   return STAGES[c.stage] || '';
 }
 
 export function needsText(c, id){
   if (!c) return '';
+  if (c.stage === 'qual'){
+    const q = userTie(c, id);
+    if (!q) return 'خلصت التصفيات.';
+    const opp = q.home === id ? q.away : q.home;
+    return `تصفيات كأس القارات: مباراة واحدة ضد ${nameOf(opp)}. الفوز يدخّلك البطولة، والخسارة تخرجك منها، والتعادل بيروح لركلات الترجيح.`;
+  }
   if (c.stage === 'groups'){
     const g = groupOf(c, id);
     if (!g) return '';
