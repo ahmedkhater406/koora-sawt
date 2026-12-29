@@ -13,6 +13,8 @@ import * as BOARD from './board.js';
 import * as STAFF from './staff.js';
 import * as APPEALS from './appeals.js';
 import * as POSTMATCH from './postmatch.js';
+import * as HOST from './hostcup.js';
+import * as FED from './federation.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -37,7 +39,7 @@ export function installMatchUI(Game){
         else if (rec.ban <= 0) rec.ban = 0;
       }
     }
-    const isIntl = mode === 'intl' || mode === 'confed';
+    const isIntl = mode === 'intl' || mode === 'confed' || mode === 'host';
     if (isIntl && (!this.S.nationSquad || !this.S.nationSquad.length)) this.ensureNationSquad();
     const injured = isIntl ? [] : CAREER.injuredNames(this.S);
     const intlKnockout = isIntl && this.S.intl && this.S.intl.format === 'knockout';
@@ -45,7 +47,7 @@ export function installMatchUI(Game){
     this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
-    this.needsWinner = mode === 'challenge' ? false : mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups');
+    this.needsWinner = mode === 'challenge' ? false : mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups') || (mode === 'host' && this.S.hostCup && this.S.hostCup.stage !== 'groups');
     this.fixture = fixture;
     this.userSide = userSide;
     this.saveMatch();
@@ -578,6 +580,21 @@ export function installMatchUI(Game){
       this.fixture.pens = shootoutWinner !== null;
       L.advanceCup(this.S.cup, this.S.clubId);
       this.pushEvent(`كأس النيل: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      L.save(this.S);
+    }
+    if (this.mode === 'host' && this.fixture){
+      const c = this.S.hostCup;
+      const pensId = shootoutWinner === null ? null : (shootoutWinner === 0 ? this.fixture.home : this.fixture.away);
+      this.fixture.hs = sh; this.fixture.as = sa;
+      HOST.recordUserResult(c, HOST.EGYPT, sh, sa, pensId);
+      this.pushEvent(`${HOST.HOST_NAME}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      try { FED.reactToResult(this.S, sh > sa, true).forEach(l => this.pushEvent(l)); } catch(e){}
+      if (c && c.champ === HOST.EGYPT){
+        EXTRAS.addTrophy(this.S, HOST.HOST_NAME, 'منتخب', 'بطل كأس مصر الدولية على أرضها');
+        this.S.budget = (this.S.budget || 0) + 7000000;
+        this.pushEvent(`مصر كسبت ${HOST.HOST_NAME}! المكافأة 7 مليون جنيه.`);
+        try { FED.markDemand(this.S, 'confed'); } catch(e){}
+      }
       L.save(this.S);
     }
     if (this.mode === 'challenge' && this.fixture){
