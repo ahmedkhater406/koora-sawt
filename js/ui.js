@@ -10,6 +10,7 @@ import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
 import * as CONT from './continental.js';
+import * as CONFED from './confed.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -82,6 +83,7 @@ export class Game {
     $('#btn-nation').addEventListener('click', () => this.renderNation());
     $('#btn-nation-back').addEventListener('click', () => this.show('home'));
     $('#btn-nation-intl').addEventListener('click', () => this.renderIntl());
+    const nc = $('#btn-nation-confed'); if (nc) nc.addEventListener('click', () => this.openConfed());
     $('#btn-nation-callup').addEventListener('click', () => this.renderCallup());
     $('#btn-nation-play').addEventListener('click', () => this.playIntlMatch(false));
     $('#btn-intl-play').addEventListener('click', () => this.playIntlMatch(false));
@@ -335,6 +337,17 @@ export class Game {
         this.narr.say('الماتش بدأ لوحده في ميعاده. النظام هو اللي بيمشي البطولة مش إنت.');
         this.playCompetitionMatch(false);
         return true;
+      }
+    }
+    const cf = this.S.confed;
+    if (cf && !cf.done){
+      const adv3 = CONFED.autoAdvance(cf, CONFED.EGYPT);
+      if (adv3.length){
+        L.save(this.S);
+        adv3.slice(-2).forEach(a3 => {
+          const oppId = a3.home === CONFED.EGYPT ? a3.away : a3.home;
+          news.push(`كأس القارات: ${CONFED.stageLabel(cf)} مع ${CONFED.nameOf(oppId)} خلصت لوحدها ${a3.hs} مقابل ${a3.as}.`);
+        });
       }
     }
     const contNow = this.S.continental;
@@ -1952,6 +1965,86 @@ export class Game {
     }
     lines.push(CONT.needsText(cont, clubId));
     lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- كأس القارات للمنتخبات ----------
+  openConfed(){
+    if (!this.S.confed) this.S.confed = CONFED.newConfed(this.S.seasonSeed || Date.now());
+    this.renderConfed();
+  }
+
+  renderConfed(){
+    const c = this.S.confed || (this.S.confed = CONFED.newConfed(Date.now()));
+    const body = $('#confed-body');
+    if (!body) return;
+    body.innerHTML = '';
+    try { this.sound.anthemContinental(); } catch(e){}
+    const me = CONFED.EGYPT;
+    body.appendChild(el('p', 'card', `${CONFED.CONFED_NAME} — 8 منتخبات من كل العالم. ${CONFED.stageLabel(c)}.`));
+    if (c.done){
+      body.appendChild(el('p', 'card', c.champ === me ? 'مصر بطل كأس القارات.' : `البطل: ${CONFED.nameOf(c.champ || '')}.`));
+      const nb = el('button', 'big primary', 'ابدأ بطولة جديدة');
+      nb.type = 'button';
+      nb.addEventListener('click', () => {
+        this.S.confed = CONFED.newConfed(Date.now());
+        L.save(this.S);
+        this.renderConfed();
+        this.narr.say('بطولة جديدة بدأت للمنتخبات.');
+      });
+      body.appendChild(nb);
+      const bk = el('button', 'big secondary', 'رجوع');
+      bk.type = 'button';
+      bk.addEventListener('click', () => this.renderNation());
+      body.appendChild(bk);
+      this.show('confed', { focus: true });
+      this.narr.say(c.champ === me ? 'كأس القارات. مصر البطل.' : `كأس القارات خلصت، والبطل ${CONFED.nameOf(c.champ || '')}.`);
+      return;
+    }
+    const g = CONFED.groupOf(c, me);
+    if (g){
+      body.appendChild(el('h3', null, `مجموعة ${g.name}`));
+      const ul = el('ul', 'plain');
+      CONFED.groupTable(g).forEach((r, i) => ul.appendChild(el('li', null, `${i + 1}: ${r.name} — ${r.pts} نقطة من ${r.p} ماتش`)));
+      body.appendChild(ul);
+    }
+    const fx = c.stage === 'groups' ? CONFED.userGroupFixture(c, me) : CONFED.userTie(c, me);
+    body.appendChild(el('p', 'card', CONFED.needsText(c, me)));
+    const box = el('div', 'choices');
+    if (fx){
+      const opp = fx.home === me ? fx.away : fx.home;
+      const b = el('button', 'big primary', `العب ${CONFED.stageLabel(c)} ضد ${CONFED.nameOf(opp)}`);
+      b.type = 'button';
+      b.addEventListener('click', () => this.playConfed());
+      box.appendChild(b);
+    }
+    const back = el('button', 'big secondary', 'رجوع');
+    back.type = 'button';
+    back.addEventListener('click', () => this.renderNation());
+    box.appendChild(back);
+    body.appendChild(box);
+    this.show('confed', { focus: true });
+    const lines2 = [`كأس القارات. ${CONFED.stageLabel(c)}.`];
+    if (g){
+      const t = CONFED.groupTable(g);
+      const mine = t.findIndex(r => r.id === me);
+      lines2.push(`مصر ${mine + 1} في مجموعة ${g.name} بـ${t[mine].pts} نقطة من ${t[mine].p} ماتش.`);
+    }
+    if (fx){
+      const opp = fx.home === me ? fx.away : fx.home;
+      lines2.push(`الماتش الجاي ضد ${CONFED.nameOf(opp)}.`);
+    }
+    lines2.push(CONFED.needsText(c, me));
+    lines2.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  playConfed(){
+    const c = this.S.confed;
+    if (!c || c.done) return;
+    const fx = c.stage === 'groups' ? CONFED.userGroupFixture(c, CONFED.EGYPT) : CONFED.userTie(c, CONFED.EGYPT);
+    if (!fx) return;
+    this.ensureNationSquad();
+    const userIsHome = fx.home === CONFED.EGYPT;
+    this.startMatch(fx.home, fx.away, userIsHome ? 0 : 1, 'confed', fx);
   }
 
   playContinental(){
