@@ -133,9 +133,11 @@ export function tick(S, tMs, clubId){
           if (mine) continue; // ماتش اللاعب ما بيتلعبش من غيره أبداً
           const r = simTie(tie.home, tie.away);
           tie.hs = r.hs; tie.as = r.as; tie.pens = r.pens; tie.winner = r.winner;
+          award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, tie.hs === tie.as);
         } else {
           tie.pens = tie.hs === tie.as;
           tie.winner = tie.hs > tie.as ? tie.home : tie.as > tie.hs ? tie.away : (Math.random() < 0.5 ? tie.home : tie.away);
+          award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, tie.hs === tie.as);
         }
       }
       if (c.ties.some(t => !t.winner)){
@@ -145,12 +147,6 @@ export function tick(S, tMs, clubId){
       }
       c.waiting = false;
       const beforeStage = c.stage;
-      for (const tie of c.ties){
-        if (tie.winner){
-          const drawn = tie.hs === tie.as;
-          award(S, tie.winner, tie.winner === tie.home ? tie.away : tie.home, drawn);
-        }
-      }
       advance(cfg, c);
       if (c.done && c.champ){
         if (S.world.rank) S.world.rank[c.champ] = (S.world.rank[c.champ] || 0) + 10;
