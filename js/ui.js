@@ -83,6 +83,8 @@ export class Game {
     $('#btn-academy-back').addEventListener('click', () => this.show('home'));
     $('#btn-trophies').addEventListener('click', () => this.renderTrophies());
     $('#btn-trophies-back').addEventListener('click', () => this.show('home'));
+    $('#btn-records').addEventListener('click', () => this.renderRecords());
+    $('#btn-records-back').addEventListener('click', () => this.show('home'));
     $('#btn-daily').addEventListener('click', () => this.renderDaily());
     $('#btn-daily-back').addEventListener('click', () => this.show('home'));
     $('#btn-settings').addEventListener('click', () => this.renderSettings());
@@ -802,6 +804,7 @@ export class Game {
         seasonNews = { champion: t[0].name, pos, mine, obj, met, size: t.length, name: lg.name || 'الدوري' };
         if (pos === 1){
           seasonNews.trophy = EXTRAS.addTrophy(this.S, `${lg.name || 'الدوري'} — اللقب`, 'دوري', `المركز الأول بـ${mine ? mine.pts : 0} نقطة`);
+          seasonNews.achievement = EXTRAS.unlock(this.S, 'leagueTitle');
         }
         // العقد ومجلس الإدارة
         const career = this.S.career;
@@ -1340,6 +1343,8 @@ export class Game {
     const cupEnd = news.find(n => n.kind === 'cupEnd');
     if (cupEnd && cupEnd.champion === INTL.EGYPT){
       EXTRAS.addTrophy(this.S, 'كأس العالم', 'منتخب', 'بطل العالم مع منتخب مصر');
+      const wcAch = EXTRAS.unlock(this.S, 'worldCup');
+      if (wcAch) lines.push(`إنجاز جديد: ${wcAch}!`);
       try { this.sound.goal(); } catch(e){}
     }
     if (intl.done){
@@ -1530,8 +1535,9 @@ export class Game {
         up.type = 'button';
         up.addEventListener('click', () => {
           const r = EXTRAS.promoteYouth(this.S, p.id);
+          const acAch = r.ok ? EXTRAS.unlock(this.S, 'academyStar') : null;
           L.save(this.S);
-          this.renderAcademy(r.msg);
+          this.renderAcademy(acAch ? `${r.msg} إنجاز جديد: ${acAch}!` : r.msg);
         });
         const out = el('button', 'big secondary', `سيب ${p.name} يمشي`);
         out.type = 'button';
@@ -1567,6 +1573,19 @@ export class Game {
     this.narr.say(msg || (list.length
       ? `خزانة البطولات. ${list.slice().reverse().map(t => EXTRAS.trophyLine(t)).join('، و')}.`
       : 'خزانة البطولات فاضية.'));
+  }
+
+  // ---------- الإنجازات والسجلات ----------
+  renderRecords(){
+    const lines = EXTRAS.recordsLines(this.S);
+    const body = $('#records-body');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', 'إنجازاتك وسجلاتك في المسيرة كلها.'));
+    const ul = el('ul', 'plain');
+    lines.forEach(t => ul.appendChild(el('li', null, t)));
+    body.appendChild(ul);
+    this.show('records', { focus: true });
+    lines.forEach(t => this.narr.say(t));
   }
 
   // ---------- تحدي اليوم ----------
@@ -1689,6 +1708,39 @@ export class Game {
       : 'لسه مفيش كارير محفوظ. اختار فريق وابدأ.'));
     body.appendChild(el('p', null, S.savedAt ? `آخر حفظ: ${L.endsText(S.savedAt)}.` : 'الكارير بيتحفظ لوحده بعد كل ماتش وكل جولة.'));
     body.appendChild(el('p', null, 'الكارير كله على جهازك: لو قفلت الصفحة أو سبت الموبايل ورجعت بعد يوم، هتلاقي فريقك وموسمك وفلوسك زي ما هما.'));
+    // كود الكارير: بيتنقل بيه من جهاز لجهاز
+    body.appendChild(el('h3', null, 'كود الكارير'));
+    body.appendChild(el('p', 'card', `كود كاريرك: ${SERVER.careerCode().split('').join(' ')}. اكتب الكود ده على أي جهاز تاني في اللعبة، وهتلاقي كل حاجة زي ما هي.`));
+    const codeRow = el('div', 'choices');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'career-code-input';
+    inp.setAttribute('inputmode', 'text');
+    inp.setAttribute('autocomplete', 'off');
+    inp.setAttribute('aria-label', 'كود الكارير');
+    inp.placeholder = 'اكتب كود الكارير هنا';
+    inp.maxLength = 6;
+    inp.style.fontSize = '1.2rem';
+    inp.style.padding = '0.6rem';
+    inp.style.width = '100%';
+    codeRow.appendChild(inp);
+    const loadBtn = el('button', 'big', 'حمّل الكارير بالكود');
+    loadBtn.type = 'button';
+    loadBtn.addEventListener('click', async () => {
+      const code = SERVER.setCareerCode(inp.value);
+      if (!code){ this.narr.say('الكود مش صح. اكتب 6 حروف أو أرقام زي ما هما.'); return; }
+      const res = await SERVER.loadCareer();
+      if (res && res.state && res.state.clubId){
+        this.S = Object.assign(L.defaultState(), res.state);
+        L.save(this.S);
+        this.renderHome();
+        this.narr.say(`حمّلت الكارير ${code}. فريقك ${CLUB_BY_ID[this.S.clubId] ? CLUB_BY_ID[this.S.clubId].name : ''}.`);
+      } else {
+        this.narr.say(`مفيش كارير محفوظ بالكود ${code}. اتأكد من الكود وجرب تاني.`);
+      }
+    });
+    codeRow.appendChild(loadBtn);
+    body.appendChild(codeRow);
     const box = el('div', 'choices');
     const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); box.appendChild(b); return b; };
     mk('احفظ دلوقتي', () => { L.save(S); this.renderCareer(); });
