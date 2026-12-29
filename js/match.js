@@ -354,6 +354,12 @@ export class Match {
     const shooter = this.player(me, 'ATT');
     const creator = this.player(me, 'MID');
 
+    // خط التسلل: كل هجمة فيها احتمال إن المهاجم سبق الدفاع، والقرار على تمركزه
+    if (['shoot', 'through', 'cross', 'forward', 'dribble'].includes(action)){
+      const lineChk = this._offsideCall(me, opp, shooter, beats, { base: Math.max(0.05, Math.min(0.16, 0.10 - (att - def) / 400)) });
+      if (lineChk && lineChk.offside){ this._flip(opp, 0); return { beats, pending: null }; }
+    }
+
     if (action === 'shoot'){
       beats.push({ line: `${this.nm(shooter)} بيشوط!`, sound: 'kick', soundArg: 1.3 });
       return this._shot(me, shooter, this.zone >= 2 ? 1.0 : 0.6, beats);
@@ -432,6 +438,30 @@ export class Match {
     beats.push({ line: 'رجّعت الكورة ورا، وبتبني من جديد.', sound: 'pass' });
     this.zone = 0;
     return { beats, pending: null };
+  }
+
+  // التسلل: القرار على حسب تمركز المهاجم وسرعته مقابل خط الدفاع، مش عملة عشوائية.
+  // بيرجع true لو اتاحتسب تسلل (وبيتكلم لو الفار راجعه).
+  _offsideCall(side, opp, player, beats, opts = {}){
+    const att = this.strength(side, 'att'), def = this.strength(opp, 'def');
+    const edge = (att - def) / 100;                       // الفريق الأسرع بيكسر التسلل أكتر
+    const base = opts.base != null ? opts.base : Math.max(0.10, Math.min(0.34, 0.22 - edge));
+    const roll = rnd();
+    if (roll >= base) return false;
+    const tight = (base - roll) < base * 0.45;            // قرار على الحد
+    beats.push({ line: C.offside(this.nm(player)), sound: 'offsideFlag' });
+    // الفار بيراجع القرارات الحدّية أكتر
+    const reviewChance = tight ? 0.42 : 0.12;
+    if (rnd() < reviewChance){
+      beats.push({ line: C.varOffsideCheck(this.nm(player)), sound: 'varDrone', pause: 700 });
+      const overturn = tight ? 0.6 : 0.25;
+      if (rnd() < overturn){
+        beats.push({ line: C.varOffsideOverturned(this.nm(player)), sound: 'ooh' });
+        return { offside: false, overturned: true };
+      }
+      beats.push({ line: C.varOffsideStands(this.nm(player)), sound: 'boo' });
+    }
+    return { offside: true, overturned: false };
   }
 
   _shot(side, shooter, quality, beats, kind){
@@ -763,7 +793,13 @@ export class Match {
         beats.push({ line: C.counterThroughOk(this.nm(p)), sound: 'pass' });
         return this._shot(me, p, 1.3, beats, 'break');
       }
-      beats.push({ line: C.offside(this.nm(p)), sound: 'offsideFlag' });
+      const off = this._offsideCall(me, opp, p, beats, { base: 0.12 });
+      if (off && off.offside){ this._flip(opp, 0); return { beats, pending: null }; }
+      if (off && off.overturned){
+        beats.push({ line: `${this.nm(p)} كمّل والكورة معاه، والدفاع ورا!`, sound: 'roll' });
+        return this._shot(me, p, 1.2, beats, 'break');
+      }
+      beats.push({ line: 'التمريرة طلعت طويلة، والحارس خدها.', sound: 'glove' });
       this._flip(opp, 0);
       return { beats, pending: null };
     }
