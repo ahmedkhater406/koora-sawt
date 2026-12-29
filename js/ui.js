@@ -1710,7 +1710,10 @@ export class Game {
     body.appendChild(el('p', null, 'الكارير كله على جهازك: لو قفلت الصفحة أو سبت الموبايل ورجعت بعد يوم، هتلاقي فريقك وموسمك وفلوسك زي ما هما.'));
     // كود الكارير: بيتنقل بيه من جهاز لجهاز
     body.appendChild(el('h3', null, 'كود الكارير'));
-    body.appendChild(el('p', 'card', `كود كاريرك: ${SERVER.careerCode().split('').join(' ')}. اكتب الكود ده على أي جهاز تاني في اللعبة، وهتلاقي كل حاجة زي ما هي.`));
+    const myCode = SERVER.careerCode();
+    body.appendChild(el('p', 'card', myCode
+      ? `كود كاريرك: ${myCode.split('').join(' ')}. الكود ده بيتقرا مرة واحدة على أي جهاز تاني، وبعدها بيتغير لوحده.`
+      : 'كود كاريرك هيظهر هنا بعد أول ماتش أو أول حفظ.'));
     const codeRow = el('div', 'choices');
     const inp = document.createElement('input');
     inp.type = 'text';
@@ -1727,20 +1730,71 @@ export class Game {
     const loadBtn = el('button', 'big', 'حمّل الكارير بالكود');
     loadBtn.type = 'button';
     loadBtn.addEventListener('click', async () => {
-      const code = SERVER.setCareerCode(inp.value);
-      if (!code){ this.narr.say('الكود مش صح. اكتب 6 حروف أو أرقام زي ما هما.'); return; }
-      const res = await SERVER.loadCareer();
+      const typed = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (typed.length < 6){ this.narr.say('الكود مش صح. اكتب 6 حروف أو أرقام زي ما هما.'); return; }
+      this.narr.say('بجيب الكارير.');
+      const res = await SERVER.claimCareer(typed);
       if (res && res.state && res.state.clubId){
         this.S = Object.assign(L.defaultState(), res.state);
         L.save(this.S);
         this.renderHome();
-        this.narr.say(`حمّلت الكارير ${code}. فريقك ${CLUB_BY_ID[this.S.clubId] ? CLUB_BY_ID[this.S.clubId].name : ''}.`);
+        this.narr.say(`حمّلت الكارير. فريقك ${CLUB_BY_ID[this.S.clubId] ? CLUB_BY_ID[this.S.clubId].name : ''}. كودك الجديد ${String(res.code || '').split('').join(' ')}.`);
       } else {
-        this.narr.say(`مفيش كارير محفوظ بالكود ${code}. اتأكد من الكود وجرب تاني.`);
+        this.narr.say(`الكود ${typed} مش موجود أو اتستخدم قبل كده. اتأكد من الكود وجرب تاني.`);
       }
     });
     codeRow.appendChild(loadBtn);
     body.appendChild(codeRow);
+
+    // نسخة نصية من الكارير: يحفظها عنده، ويرجّعها لو الصف ضاع
+    body.appendChild(el('h3', null, 'نسخة احتياطية'));
+    const area = document.createElement('textarea');
+    area.id = 'career-text';
+    area.setAttribute('aria-label', 'نص الكارير');
+    area.rows = 4;
+    area.style.width = '100%';
+    area.style.fontSize = '0.9rem';
+    area.style.display = 'none';
+    const backupRow = el('div', 'choices');
+    const mkB = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); backupRow.appendChild(b); return b; };
+    const textOf = () => { try { return JSON.stringify(this.S); } catch(e){ return ''; } };
+    mkB('احفظ كاريرك كنص', () => {
+      area.value = textOf();
+      area.style.display = 'block';
+      area.setAttribute('readonly', 'readonly');
+      area.focus();
+      try { area.select(); } catch(e){}
+      this.narr.say('الكارير بقى نص في الخانة اللي قدامك. انسخه واحفظه عندك في الملاحظات، ولو ضاع أي حاجة تقدر ترجّعه من نفس الشاشة.');
+    });
+    mkB('انسخ النص', async () => {
+      const txt = area.value || textOf();
+      area.value = txt;
+      area.style.display = 'block';
+      let ok = false;
+      try { await navigator.clipboard.writeText(txt); ok = true; } catch(e){
+        try { area.select(); ok = document.execCommand('copy'); } catch(e2){ ok = false; }
+      }
+      this.narr.say(ok ? 'اتنسخ. حطه في الملاحظات أو ابعته لنفسك.' : 'مقدرتش أنسخ لوحده. افتح الخانة واختار الكل وانسخ بإيدك.');
+    });
+    mkB('رجّع كاريرك من نص', async () => {
+      area.style.display = 'block';
+      area.removeAttribute('readonly');
+      area.focus();
+      if (!String(area.value || '').trim()){
+        this.narr.say('الصق نص الكارير في الخانة الأول، وبعدها اضغط الزرار ده تاني.');
+        return;
+      }
+      let parsed = null;
+      try { parsed = JSON.parse(area.value); } catch(e){ parsed = null; }
+      if (!parsed || !parsed.clubId){ this.narr.say('النص ده مش كارير كورة صوت. اتأكد إنك نسخت النص كله.'); return; }
+      this.S = Object.assign(L.defaultState(), parsed);
+      L.save(this.S);
+      await SERVER.saveCareer(this.S);
+      this.renderHome();
+      this.narr.say(`رجّعت الكارير. فريقك ${CLUB_BY_ID[this.S.clubId] ? CLUB_BY_ID[this.S.clubId].name : ''}، والجولة ${this.S.league ? Math.min(this.S.league.round, this.S.league.totalRounds) : 1}.`);
+    }, 'secondary');
+    body.appendChild(backupRow);
+    body.appendChild(area);
     const box = el('div', 'choices');
     const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); box.appendChild(b); return b; };
     mk('احفظ دلوقتي', () => { L.save(S); this.renderCareer(); });
