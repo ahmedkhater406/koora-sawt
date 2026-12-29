@@ -277,6 +277,64 @@ export default {
         return json({ ok: true, code: newCode, updatedAt: row.updated_at || 0, state: JSON.parse(row.state || '{}') });
       }
 
+      // ---------- تحدي بين صاحبين ----------
+      if (path === '/api/challenge' && req.method === 'POST'){
+        const b = await req.json();
+        const ip = String(req.headers.get('cf-connecting-ip') || 'unknown');
+        if (!(await underLimit(env, 'ch:' + ip, 20, 3600000))) return json({ error: 'too many challenges' }, 429);
+        const home = String(b.home || '').slice(0, 24);
+        const away = String(b.away || '').slice(0, 24);
+        if (!home || !away) return json({ error: 'need teams' }, 400);
+        let code = randCode();
+        for (let i = 0; i < 6; i++){
+          const clash = await env.DB.prepare('SELECT code FROM challenges WHERE code = ?').bind(code).first();
+          if (!clash) break;
+          code = randCode();
+        }
+        const now2 = Date.now();
+        await env.DB.prepare(`INSERT INTO challenges (code, seed, home, away, home_name, away_name, created_at, expires_at)
+          VALUES (?,?,?,?,?,?,?,?)`)
+          .bind(code, Number(b.seed) || 0, home, away, String(b.homeName || home).slice(0, 40), String(b.awayName || away).slice(0, 40), now2, now2 + 7 * 86400000).run();
+        return json({ ok: true, code, expiresAt: now2 + 7 * 86400000 });
+      }
+
+      if (path === '/api/challenge' && req.method === 'GET'){
+        const code = cleanCode(url.searchParams.get('code'));
+        if (code.length < 6) return json({ error: 'bad code' }, 400);
+        const row = await env.DB.prepare('SELECT * FROM challenges WHERE code = ?').bind(code).first();
+        if (!row) return json({ error: 'not found' }, 404);
+        if (row.expires_at && Date.now() > row.expires_at) return json({ error: 'expired' }, 410);
+        return json({ challenge: {
+          code: row.code, seed: row.seed, home: row.home, away: row.away,
+          homeName: row.home_name, awayName: row.away_name,
+          a: row.a_hs === null ? null : { hs: row.a_hs, as: row.a_as, at: row.a_at },
+          b: row.b_hs === null ? null : { hs: row.b_hs, as: row.b_as, at: row.b_at }
+        }, now: Date.now() });
+      }
+
+      if (path === '/api/challenge/result' && req.method === 'POST'){
+        const b = await req.json();
+        const code = cleanCode(b.code);
+        const slot = b.slot === 'b' ? 'b' : 'a';
+        if (code.length < 6) return json({ error: 'bad code' }, 400);
+        const hs = Math.max(0, Math.min(9, Math.round(Number(b.hs) || 0)));
+        const as = Math.max(0, Math.min(9, Math.round(Number(b.as) || 0)));
+        const row = await env.DB.prepare('SELECT * FROM challenges WHERE code = ?').bind(code).first();
+        if (!row) return json({ error: 'not found' }, 404);
+        if (row.expires_at && Date.now() > row.expires_at) return json({ error: 'expired' }, 410);
+        const col = slot === 'a' ? 'a' : 'b';
+        const already = row[col + '_hs'];
+        if (already !== null && already !== undefined) return json({ ok: true, skipped: 'recorded' });
+        await env.DB.prepare(`UPDATE challenges SET ${col}_hs = ?, ${col}_as = ?, ${col}_at = ? WHERE code = ? AND ${col}_hs IS NULL`)
+          .bind(hs, as, Date.now(), code).run();
+        const after = await env.DB.prepare('SELECT * FROM challenges WHERE code = ?').bind(code).first();
+        return json({ ok: true, challenge: {
+          code: after.code, home: after.home, away: after.away, homeName: after.home_name, awayName: after.away_name,
+          a: after.a_hs === null ? null : { hs: after.a_hs, as: after.a_as, at: after.a_at },
+          b: after.b_hs === null ? null : { hs: after.b_hs, as: after.b_as, at: after.b_at }
+        } });
+      }
+
       return json({ error: 'not found' }, 404);
     } catch (e){
       return json({ error: String(e && e.message || e) }, 500);
