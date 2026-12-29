@@ -15,6 +15,10 @@ import * as JOBS from './joboffers.js';
 import * as BOARD from './board.js';
 import * as DISC from './discipline.js';
 import * as STAFF from './staff.js';
+import * as SALARIES from './salaries.js';
+import * as APPEALS from './appeals.js';
+import * as BOARDMEETING from './boardmeeting.js';
+import { detSim } from './deterministic.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -78,6 +82,9 @@ export class Game {
     const bj = $('#btn-jobs'); if (bj) bj.addEventListener('click', () => this.renderJobs());
     const br = $('#btn-boardreq'); if (br) br.addEventListener('click', () => this.renderBoardReq());
     const bs = $('#btn-staff'); if (bs) bs.addEventListener('click', () => this.renderStaff());
+    const bw = $('#btn-wages'); if (bw) bw.addEventListener('click', () => this.renderWages());
+    const ba = $('#btn-appeals'); if (ba) ba.addEventListener('click', () => this.renderAppeals());
+    const bm = $('#btn-meeting'); if (bm) bm.addEventListener('click', () => this.renderMeeting());
     const bd = $('#btn-disc'); if (bd) bd.addEventListener('click', () => this.renderDisc());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
     $('#btn-team').addEventListener('click', () => this.renderTeam());
@@ -348,6 +355,14 @@ export class Game {
       }
     }
     try { BOARD.tick(this.S).forEach(l => news.push(l)); } catch(e){}
+    try { if (sync.delta > 0) SALARIES.tick(this.S, sync.delta).forEach(l => news.push(l)); } catch(e){}
+    try { APPEALS.tick(this.S).forEach(l => news.push(l)); } catch(e){}
+    try {
+      if (!this.S.pendingMeeting){
+        const mm = BOARDMEETING.maybeMeeting(this.S);
+        if (mm){ this.S.pendingMeeting = mm; news.push('مجلس الإدارة طالب اجتماع قبل الماتش الجاي. افتح "اجتماع مجلس الإدارة" تسمع السبب والخيارات.'); }
+      }
+    } catch(e){}
     // الراتب الشهري بيتقبض مع الجولات
     if (sync.delta > 0 && this.S.wage && this.S.career && this.S.career.status === 'manager'){
       this.S.budget = (this.S.budget || 0) + this.S.wage * sync.delta;
@@ -841,6 +856,13 @@ export class Game {
     if (trb) trb.textContent = tr ? `خزانة البطولات (${tr})` : 'خزانة البطولات';
     const db = $('#btn-daily');
     if (db) db.textContent = (this.S.daily && this.S.daily.done) ? 'تحدي اليوم (خلص)' : 'تحدي اليوم';
+    const meetBtn = $('#btn-meeting');
+    const meet = this.S.pendingMeeting || null;
+    if (meetBtn){
+      meetBtn.hidden = !meet;
+      if (meet) meetBtn.textContent = `اجتماع مجلس الإدارة قبل الماتش (${meet.reason ? 'مطلوب' : ''})`;
+    }
+    if (meet) extra += ' ومجلس الإدارة طالب اجتماع قبل أي ماتش، ومش هتلعب غير لما تحضره.';
     const discBtn = $('#btn-disc');
     if (discBtn){ const n2 = (this.S.incidents || []).filter(i => !i.handled).length; discBtn.textContent = n2 ? `مساءلة اللاعبين (${n2})` : 'مساءلة اللاعبين'; }
     const jobs = this.S.jobOffers || [];
@@ -2003,6 +2025,109 @@ export class Game {
     lines.filter(Boolean).forEach(l => this.narr.say(l));
   }
 
+  // ---------- الرواتب ----------
+  renderWages(){
+    const body = $('#wages-body');
+    if (!body) return;
+    SALARIES.ensure(this.S);
+    body.innerHTML = '';
+    const bill = SALARIES.billOf(this.S);
+    body.appendChild(el('p', 'card', `فاتورة الرواتب كل جولة: ${SALARIES.moneyK(bill.total)}. ميزانيتك: ${this.moneyText(this.S.budget || 0)}.`));
+    const ul = el('ul', 'plain');
+    bill.rows.slice(0, 10).forEach(r => ul.appendChild(el('li', null, `${r.name} — ${SALARIES.moneyK(r.wage)} في الجولة`)));
+    body.appendChild(ul);
+    const demands = this.S.wageDemands || [];
+    if (!demands.length) body.appendChild(el('p', null, 'مفيش حد طالب زيادة دلوقتي.'));
+    for (const d of demands){
+      const card = el('div', 'card');
+      card.appendChild(el('h3', null, `${d.name} طالب زيادة`));
+      card.appendChild(el('p', null, `بياخد ${SALARIES.moneyK(d.current)} في الجولة، وعايز ${SALARIES.moneyK(d.ask)}.`));
+      const row = el('div', 'choices');
+      const mk = (label, fn, cls) => { const b2 = el('button', 'big ' + (cls || ''), label); b2.type = 'button'; b2.addEventListener('click', fn); row.appendChild(b2); return b2; };
+      mk(`وافق على الزيادة`, () => { const l2 = SALARIES.acceptDemand(this.S, d); L.save(this.S); this.renderWages(); l2.forEach(x => this.narr.say(x)); });
+      mk(`فاوضه على النص`, () => { const l2 = SALARIES.negotiateDemand(this.S, d); L.save(this.S); this.renderWages(); l2.forEach(x => this.narr.say(x)); }, 'secondary');
+      mk(`ارفض الزيادة`, () => { const l2 = SALARIES.refuseDemand(this.S, d); L.save(this.S); this.renderWages(); l2.forEach(x => this.narr.say(x)); }, 'secondary');
+      card.appendChild(row);
+      body.appendChild(card);
+    }
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('wages', { focus: true });
+    SALARIES.billLines(this.S).forEach(l => this.narr.say(l));
+    demands.forEach(d => this.narr.say(`${d.name} طالب ${SALARIES.moneyK(d.ask)} بدل ${SALARIES.moneyK(d.current)}.`));
+  }
+
+  // ---------- الاستئنافات ----------
+  renderAppeals(){
+    const body = $('#appeals-body');
+    if (!body) return;
+    APPEALS.ensure(this.S);
+    body.innerHTML = '';
+    if (!(this.S.appeals || []).length){
+      body.appendChild(el('p', 'card', 'مفيش استئنافات. الاستئنافات بتيجي في الديربي لما الفرق بتبقى كبيرة.'));
+    }
+    (this.S.appeals || []).slice().reverse().forEach(a => {
+      const card = el('div', 'card');
+      card.appendChild(el('h3', null, `${APPEALS.nameOf(a.clubId)} — ${a.by === 'them' ? 'استئناف ضد نتيجتك' : 'استئناف من ناديك'}`));
+      card.appendChild(el('p', null, `السبب: ${a.reason}.`));
+      card.appendChild(el('p', null, `القرار: ${a.decision || 'لسه في الجلسة، هيطلع بعد الجولة الجاية'}.`));
+      body.appendChild(card);
+    });
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('appeals', { focus: true });
+    APPEALS.lines(this.S).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- اجتماع مجلس الإدارة ----------
+  renderMeeting(){
+    const m = this.S.pendingMeeting;
+    const body = $('#meeting-body');
+    if (!body) return;
+    body.innerHTML = '';
+    if (!m){
+      body.appendChild(el('p', 'card', 'مفيش اجتماع مطلوب دلوقتي.'));
+      const bk0 = el('button', 'big secondary', 'رجوع للقائمة');
+      bk0.type = 'button'; bk0.addEventListener('click', () => this.show('home'));
+      body.appendChild(bk0);
+      this.show('meeting', { focus: true });
+      this.narr.say('مفيش اجتماع مطلوب دلوقتي.');
+      return;
+    }
+    body.appendChild(el('p', 'card', `سبب الاجتماع: ${m.reason.text}.`));
+    const row = el('div', 'choices');
+    for (const o of BOARDMEETING.OPTIONS){
+      const b2 = el('button', 'big ' + (o.id === 'play' ? 'primary' : ''), `${o.label} — ${o.note}`);
+      b2.type = 'button';
+      b2.addEventListener('click', () => {
+        const res = BOARDMEETING.resolve(this.S, m, o.id);
+        this.S.pendingMeeting = null;
+        if (res.mode === 'postpone' && this.S.league){
+          try {
+            const fx = L.userFixture(this.S.league, this.S.clubId);
+            if (fx && (fx.hs === null || fx.hs === undefined)){
+              const r = detSim(this.S.league.seed, fx.round, fx.idx || 0, fx.home, fx.away);
+              fx.hs = r.home; fx.as = r.away;
+              L.finishRound(this.S.league, this.S.clubId);
+              const gf = fx.home === this.S.clubId ? fx.hs : fx.as;
+              const ga = fx.home === this.S.clubId ? fx.as : fx.hs;
+              res.lines.push(`النتيجة اللي اتحسبت لوحدها: ${gf} مقابل ${ga}.`);
+            }
+          } catch(e){}
+        }
+        L.save(this.S);
+        this.renderHome();
+        res.lines.forEach(l => this.narr.say(l));
+      });
+      row.appendChild(b2);
+    }
+    body.appendChild(row);
+    this.show('meeting', { focus: true });
+    BOARDMEETING.introLines(m).forEach(l => this.narr.say(l));
+  }
+
   // ---------- الجهاز الفني وكلام الماتش ----------
   renderStaff(){
     const body = $('#staff-body');
@@ -2268,6 +2393,7 @@ export class Game {
   }
 
   playConfed(){
+    if (this.S.pendingMeeting){ this.renderMeeting(); this.narr.say('لازم تحضر اجتماع مجلس الإدارة الأول قبل ما تلعب.'); return; }
     const c = this.S.confed;
     if (!c || c.done) return;
     const fx = c.stage === 'groups' ? CONFED.userGroupFixture(c, CONFED.EGYPT) : CONFED.userTie(c, CONFED.EGYPT);
@@ -2278,6 +2404,7 @@ export class Game {
   }
 
   playContinental(){
+    if (this.S.pendingMeeting){ this.renderMeeting(); this.narr.say('لازم تحضر اجتماع مجلس الإدارة الأول قبل ما تلعب.'); return; }
     const cont = this.S.continental;
     if (!cont || cont.done) return;
     const fx = cont.stage === 'groups' ? CONT.userGroupFixture(cont, this.S.clubId) : CONT.userTie(cont, this.S.clubId);
@@ -2287,6 +2414,7 @@ export class Game {
   }
 
   playCompetitionMatch(simulate){
+    if (this.S.pendingMeeting){ this.renderMeeting(); this.narr.say('لازم تحضر اجتماع مجلس الإدارة الأول قبل ما تلعب.'); return; }
     const isCup = this.kind === 'cup';
     if (isCup){
       const tie = L.cupOpponent(this.S.cup, this.S.clubId);
