@@ -22,6 +22,7 @@ import { detSim } from './deterministic.js';
 import * as FED from './federation.js';
 import * as HOST from './hostcup.js';
 import * as SHOP from './shop.js';
+import * as STUDIO from './studio.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -92,6 +93,8 @@ export class Game {
     const bfed = $('#btn-fed'); if (bfed) bfed.addEventListener('click', () => this.renderFed());
     const bhost = $('#btn-host'); if (bhost) bhost.addEventListener('click', () => this.renderHost());
     const bshop = $('#btn-shop'); if (bshop) bshop.addEventListener('click', () => this.renderShop());
+    const bnm = $('#btn-next-match'); if (bnm) bnm.addEventListener('click', () => this.sayNextMatch());
+    const bsc = $('#btn-scorers-team'); if (bsc) bsc.addEventListener('click', () => this.sayTeamScorers());
     const bm = $('#btn-meeting'); if (bm) bm.addEventListener('click', () => this.renderMeeting());
     const bd = $('#btn-disc'); if (bd) bd.addEventListener('click', () => this.renderDisc());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
@@ -1995,7 +1998,11 @@ export class Game {
       bk.type = 'button';
       bk.addEventListener('click', () => this.show('home'));
       body.appendChild(bk);
-      if (!cont.drawHeard && cont.drawLines){ cont.drawHeard = true; L.save(this.S); cont.drawLines.forEach(l => this.narr.say(l)); }
+      if (!cont.drawHeard && cont.drawLines){
+      cont.drawHeard = true; L.save(this.S);
+      STUDIO.occasionLines('draw').forEach(l => this.narr.say(l));
+      cont.drawLines.forEach(l => this.narr.say(l));
+    }
     this.show('cont', { focus: true });
       this.narr.say(cont.champ === clubId ? 'كأس أبطال القارات. أنت البطل.'
         : (cont.out && !cont.champ ? 'كأس أبطال القارات: خسرت في التصفيات وما اتأهلتش. تقدر تبدأ نسخة جديدة.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`));
@@ -2048,6 +2055,29 @@ export class Game {
     lines.filter(Boolean).forEach(l => this.narr.say(l));
   }
 
+  // ---------- الماتش الجاي في سطر واحد ----------
+  sayNextMatch(){
+    const items = this.weekItems();
+    if (!items.length){ this.narr.say('مفيش ماتش جاي دلوقتي. كل البطولات خلصت أو مستنية.'); return; }
+    const it = items[0];
+    const left = it.due ? L.timeLeftText(it.due - now()) : '';
+    const line = `الماتش الجاي: ${it.name}${it.due ? `، وبيبدأ ${L.endsText(it.due)}` : ''}${left ? `، يعني فاضل ${left}` : ''}.`;
+    this.narr.say(line);
+  }
+
+  // ---------- هدافي فريقي ----------
+  sayTeamScorers(){
+    const mine = (this.S.squad || []).map(p => p.name);
+    const rows = Object.keys(this.S.scorers || {})
+      .filter(n => mine.includes(n))
+      .map(n => ({ name: n, goals: (this.S.scorers[n] || {}).goals || 0 }))
+      .sort((a, b) => b.goals - a.goals)
+      .slice(0, 5);
+    if (!rows.length){ this.narr.say('لسه مفيش أهداف من لاعيبة فريقك.'); return; }
+    this.narr.say('هدافي فريقك:');
+    rows.forEach((r, i) => this.narr.say(`${i + 1}: ${r.name} — ${r.goals} هدف.`));
+  }
+
   // ---------- الاتحاد الدولي ----------
   renderFed(){
     const body = $('#fed-body');
@@ -2097,6 +2127,7 @@ export class Game {
     body.appendChild(el('p', null, `توقّع الاتحاد المصري: ${HOST.HOST_EXPECTATION}. وميزة المستضيف: كل ماتشاتك على أرضك.`));
     if (!c.drawHeard && c.drawLines){
       c.drawHeard = true; L.save(this.S);
+      STUDIO.occasionLines('draw').forEach(l => this.narr.say(l));
       c.drawLines.forEach(l => this.narr.say(l));
     }
     if (c.done){
@@ -2650,7 +2681,11 @@ export class Game {
       bk.type = 'button';
       bk.addEventListener('click', () => this.renderNation());
       body.appendChild(bk);
-      if (!c.drawHeard && c.drawLines){ c.drawHeard = true; L.save(this.S); c.drawLines.forEach(l => this.narr.say(l)); }
+      if (!c.drawHeard && c.drawLines){
+      c.drawHeard = true; L.save(this.S);
+      STUDIO.occasionLines('draw').forEach(l => this.narr.say(l));
+      c.drawLines.forEach(l => this.narr.say(l));
+    }
     this.show('confed', { focus: true });
       this.narr.say(c.champ === me ? 'كأس القارات. مصر البطل.' : `كأس القارات خلصت، والبطل ${CONFED.nameOf(c.champ || '')}.`);
       return;
