@@ -1,11 +1,12 @@
 // سيرفس وركر كورة صوت: بيخلي اللعبة تفتح بسرعة وتشتغل من غير نت
-const CACHE = 'koora-sawt-v5';
+const CACHE = 'koora-sawt-v6';
 const ASSETS = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/audio.js', './js/speak.js', './js/data.js', './js/clubs-real.js',
   './js/clubs-foreign.js', './js/nations.js', './js/league.js', './js/match.js',
   './js/matchui.js', './js/commentary.js', './js/ui.js', './js/career.js',
-  './js/extras.js', './js/intl.js', './js/refs.js',
+  './js/extras.js', './js/intl.js', './js/refs.js', './js/server.js',
+  './js/clock.js', './js/deterministic.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 
