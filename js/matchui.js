@@ -6,6 +6,7 @@ import { statusLine, C } from './commentary.js';
 import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
+import * as CONT from './continental.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -38,6 +39,7 @@ export function installMatchUI(Game){
     this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
+    this.needsWinner = mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups');
     this.fixture = fixture;
     this.userSide = userSide;
     this.saveMatch();
@@ -503,7 +505,7 @@ export function installMatchUI(Game){
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
     const sh = m.score[0], sa = m.score[1];
     let shootoutWinner = null;
-    if ((this.mode === 'cup' || this.mode === 'friendly') && sh === sa){
+    if (this.needsWinner && sh === sa){
       this.overlay = true; this.paused = true;
       await this.narr.say('لسه متعادلين بعد الأشواط الإضافية. يلا للركلات الترجيح.');
       shootoutWinner = await this.runShootout();
@@ -542,6 +544,19 @@ export function installMatchUI(Game){
       this.fixture.pens = shootoutWinner !== null;
       L.advanceCup(this.S.cup, this.S.clubId);
       this.pushEvent(`كأس النيل: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      L.save(this.S);
+    }
+    if (this.mode === 'cont' && this.fixture){
+      const cont = this.S.continental;
+      const pensWinnerId = shootoutWinner === null ? null : (shootoutWinner === 0 ? this.fixture.home : this.fixture.away);
+      this.fixture.hs = sh; this.fixture.as = sa;
+      CONT.recordUserResult(cont, this.S.clubId, sh, sa, pensWinnerId);
+      this.pushEvent(`${CONT.CONT_NAME}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      if (cont && cont.champ === this.S.clubId){
+        EXTRAS.addTrophy(this.S, CONT.CONT_NAME, 'قارات', 'البطل');
+        this.S.budget = (this.S.budget || 0) + 8000000;
+        this.pushEvent(`كسبت ${CONT.CONT_NAME}! المكافأة 8 مليون جنيه.`);
+      }
       L.save(this.S);
     }
     // هدافين الموسم
