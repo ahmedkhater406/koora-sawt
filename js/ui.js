@@ -1495,6 +1495,11 @@ export class Game {
       });
       const next = intl.kind === 'worldcup' ? INTL.newIntlQualifiers() : intl.kind === 'qualifiers' ? (intl.qualified ? INTL.newIntlWorldCup() : INTL.newIntlFriendly()) : INTL.newIntlQualifiers();
       this.S.intl = next;
+      if (intl.kind === 'qualifiers' && intl.qualified){
+        lines.push('عدّيت التصفيات، وكأس العالم بدأت. أنت في البطولة الرسمية.');
+      } else if (intl.kind === 'qualifiers' && !intl.qualified){
+        lines.push('ما اتأهلناش لكأس العالم من التصفيات، فهتلعب ماتش ودي دولي بدلًا منها، والتصفيات بتاعة النسخة الجاية هتبدأ بعدها.');
+      }
       lines.push(`البطولة الدولية اللي بعدها بدأت على طول: ${next.name}.`);
     }
     L.save(this.S);
@@ -1966,7 +1971,9 @@ export class Game {
     if (cont.done){
       body.appendChild(el('p', 'card', cont.champ === clubId
         ? 'أنت بطل كأس أبطال القارات. الكأس في خزانتك.'
-        : `البطل: ${CONT.nameOf(cont.champ || '')}. البطولة خلصت.`));
+        : (cont.out && !cont.champ
+          ? 'ما اتأهلتش للبطولة دي. خسرت في التصفيات، والنسخة دي خلصت بالنسبة لك.'
+          : `البطل: ${CONT.nameOf(cont.champ || '')}. البطولة خلصت.`)));
       const nb = el('button', 'big primary', 'ابدأ بطولة جديدة');
       nb.type = 'button';
       nb.addEventListener('click', () => {
@@ -1981,7 +1988,8 @@ export class Game {
       bk.addEventListener('click', () => this.show('home'));
       body.appendChild(bk);
       this.show('cont', { focus: true });
-      this.narr.say(cont.champ === clubId ? 'كأس أبطال القارات. أنت البطل.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`);
+      this.narr.say(cont.champ === clubId ? 'كأس أبطال القارات. أنت البطل.'
+        : (cont.out && !cont.champ ? 'كأس أبطال القارات: خسرت في التصفيات وما اتأهلتش. تقدر تبدأ نسخة جديدة.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`));
       return;
     }
 
@@ -2343,7 +2351,8 @@ export class Game {
     const me = CONFED.EGYPT;
     body.appendChild(el('p', 'card', `${CONFED.CONFED_NAME} — 8 منتخبات من كل العالم. ${CONFED.stageLabel(c)}.`));
     if (c.done){
-      body.appendChild(el('p', 'card', c.champ === me ? 'مصر بطل كأس القارات.' : `البطل: ${CONFED.nameOf(c.champ || '')}.`));
+      body.appendChild(el('p', 'card', c.champ === me ? 'مصر بطل كأس القارات.'
+        : (c.out && !c.champ ? 'ما اتأهلناش لكأس القارات. خسرنا في الملحق المؤهل، والنسخة دي خلصت.' : `البطل: ${CONFED.nameOf(c.champ || '')}.`)));
       const nb = el('button', 'big primary', 'ابدأ بطولة جديدة');
       nb.type = 'button';
       nb.addEventListener('click', () => {
