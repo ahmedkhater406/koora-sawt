@@ -906,6 +906,21 @@ export function installMatchUI(Game){
     this.show('match', { focus: false });
   };
 
+  // أهم لحظات الماتش: أهداف وكروت بالدقيقة، عشان يسمعها تاني لو فاته حاجة
+  Game.prototype.matchHighlights = function(){
+    const m = this.M;
+    if (!m) return [];
+    const out = [];
+    for (const side of m.sides){
+      for (const g of (side.goals || [])) out.push({ minute: g.minute || 0, text: `الدقيقة ${g.minute}: هدف ${side.club.short} — ${g.scorer}` });
+      for (const y of (side.yellows || [])) out.push({ minute: y.minute || 0, text: `الدقيقة ${y.minute}: كارت أصفر لـ${y.player}` });
+      for (const r of (side.reds || [])) out.push({ minute: r.minute || 0, text: `الدقيقة ${r.minute}: كارت أحمر لـ${r.player}` });
+    }
+    out.sort((a, b) => a.minute - b.minute);
+    const score = `النتيجة النهائية: ${m.homeName} ${m.score[0]} مقابل ${m.score[1]} ${m.awayName}.`;
+    return [score].concat(out.map(o => o.text));
+  };
+
   // ---------- اجتماع مجلس الإدارة بعد الماتش ----------
   Game.prototype.boardroomAfter = async function(ctx){
     try {
@@ -926,6 +941,19 @@ export function installMatchUI(Game){
       const meSide = this.M ? this.M.sides[this.M.userSide] : null;
       for (const l of POSTMATCH.ratingsLines(meSide)) await this.narr.say(l);
       // سؤال المجلس
+      // زرار أهم اللحظات
+      const hlRow = document.createElement('div');
+      hlRow.className = 'choices';
+      const hlBtn = document.createElement('button');
+      hlBtn.type = 'button'; hlBtn.className = 'big secondary';
+      hlBtn.textContent = 'اسمع أهم لحظات الماتش';
+      hlBtn.addEventListener('click', async () => {
+        const lines = this.matchHighlights();
+        if (!lines.length){ await this.narr.say('مفيش لحظات مسجلة للماتش ده.'); return; }
+        for (const l of lines) await this.narr.say(l);
+      });
+      hlRow.appendChild(hlBtn);
+      body.appendChild(hlRow);
       const q = POSTMATCH.question(S, ctx);
       const p = document.createElement('p');
       p.className = 'card'; p.textContent = q.q;
