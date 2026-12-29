@@ -26,3 +26,23 @@ CREATE TABLE IF NOT EXISTS careers (
   updated_at INTEGER,
   state TEXT
 );
+
+-- مفتاح الجهاز الطويل هو كلمة السر، والكود القصير للتنقّل بس
+CREATE TABLE IF NOT EXISTS careers_v2 (
+  device TEXT PRIMARY KEY,
+  code TEXT UNIQUE,
+  updated_at INTEGER,
+  state TEXT
+);
+-- نسخة احتياطية من آخر كام حفظ، عشان لو صف ضاع
+CREATE TABLE IF NOT EXISTS career_backups (
+  device TEXT,
+  updated_at INTEGER,
+  state TEXT
+);
+-- عدّاد طلبات بسيط لكل IP ولكل جهاز
+CREATE TABLE IF NOT EXISTS rate (
+  k TEXT PRIMARY KEY,
+  window_start INTEGER,
+  count INTEGER
+);
