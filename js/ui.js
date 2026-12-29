@@ -84,6 +84,7 @@ export class Game {
     const bs = $('#btn-staff'); if (bs) bs.addEventListener('click', () => this.renderStaff());
     const bw = $('#btn-wages'); if (bw) bw.addEventListener('click', () => this.renderWages());
     const ba = $('#btn-appeals'); if (ba) ba.addEventListener('click', () => this.renderAppeals());
+    const bwk = $('#btn-week'); if (bwk) bwk.addEventListener('click', () => this.renderWeek());
     const bm = $('#btn-meeting'); if (bm) bm.addEventListener('click', () => this.renderMeeting());
     const bd = $('#btn-disc'); if (bd) bd.addEventListener('click', () => this.renderDisc());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
@@ -2037,6 +2038,57 @@ export class Game {
     }
     lines.push(CONT.needsText(cont, clubId));
     lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- الأسبوع الجاي ----------
+  weekItems(){
+    const S = this.S, out = [];
+    const push = (name, due, note) => { if (due) out.push({ name, due, note }); };
+    if (S.league && S.league.round <= S.league.totalRounds){
+      const fx = L.userFixture(S.league, S.clubId);
+      const opp = fx ? (fx.home === S.clubId ? fx.away : fx.home) : null;
+      push(`الدوري: الجولة ${S.league.round}${opp ? ' ضد ' + (CLUB_BY_ID[opp] ? CLUB_BY_ID[opp].short : opp) : ''}`, L.roundDueAt(S.league, S.league.round), 'الجولة بتتقفل بعد كده وبتتحسب لوحدها');
+    }
+    if (S.cup && !S.cup.done){
+      const tie = L.cupOpponent(S.cup, S.clubId);
+      const opp = tie ? (tie.home === S.clubId ? tie.away : tie.home) : null;
+      push(`الكأس: ${S.cup.stage}${opp ? ' ضد ' + (CLUB_BY_ID[opp] ? CLUB_BY_ID[opp].short : opp) : ''}`, L.cupStageDue(S.cup), 'ماتش خروج مغلوب');
+    }
+    if (S.continental && !S.continental.done){
+      push(`كأس أبطال القارات: ${CONT.stageLabel(S.continental)}`, S.continental.dueAt, 'لو ما لعبتش بيتحسب لوحده');
+    }
+    if (S.confed && !S.confed.done){
+      push(`كأس القارات: ${CONFED.stageLabel(S.confed)}`, S.confed.dueAt, 'لو ما لعبتش بيتحسب لوحده');
+    }
+    if (S.intl && !S.intl.done){
+      push(`${S.intl.name}`, INTL.intlDueAt(S.intl), 'بطولة المنتخب');
+    }
+    return out.sort((a, b) => (a.due || 0) - (b.due || 0));
+  }
+
+  renderWeek(){
+    const body = $('#week-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const items = this.weekItems();
+    if (!items.length){
+      body.appendChild(el('p', 'card', 'مفيش حاجة مطلوبة منك الأسبوع ده.'));
+    }
+    const ul = el('ul', 'plain');
+    items.forEach(it => {
+      const left = it.due ? L.timeLeftText(it.due - now()) : '';
+      ul.appendChild(el('li', null, `${it.name} — ${it.due ? L.endsText(it.due) : 'مفتوح'}${left ? ` (فاضل ${left})` : ''} — ${it.note}`));
+    });
+    body.appendChild(ul);
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('week', { focus: true });
+    if (!items.length) this.narr.say('مفيش حاجة مطلوبة منك الأسبوع ده.');
+    items.forEach(it => {
+      const left = it.due ? L.timeLeftText(it.due - now()) : '';
+      this.narr.say(`${it.name}${left ? `، فاضل ${left}` : ''}.`);
+    });
   }
 
   // ---------- الرواتب ----------
