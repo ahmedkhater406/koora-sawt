@@ -11,6 +11,7 @@ import * as CONFED from './confed.js';
 import * as DISC from './discipline.js';
 import * as BOARD from './board.js';
 import * as STAFF from './staff.js';
+import * as APPEALS from './appeals.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -176,6 +177,8 @@ export function installMatchUI(Game){
       if (p.role === 'ATT') r += bonus.att;
       else if (p.role === 'MID') r += bonus.mid;
       else r += bonus.def;
+      if (this.S.matchEffect === 'closed') r -= 2;                 // من غير جمهور
+      if (this.S.matchEffect === 'pressure') r -= 1.5;             // اللاعيبة تحت ضغط المجلس
       if (benchList.includes(p.name)) r = Math.max(40, r - 25);   // مستبعد بقرار المدرب
       return { ...p, rating: Math.max(40, Math.round(r)) };
     });
@@ -655,6 +658,19 @@ export function installMatchUI(Game){
         await this.narr.say(`فيه ${this.S.incidents.length} لاعبين محتاجين مساءلة بعد الماتش. افتح مساءلة اللاعبين من القائمة.`);
       }
     } catch(e){}
+    try {
+      const derbyNow = isDerby(m.sides[0].club.id, m.sides[1].club.id);
+      const myGf = m.userSide === 0 ? sh : sa;
+      const myGa = m.userSide === 0 ? sa : sh;
+      this._closedDoors = this.S.matchEffect === 'closed';
+      const ap = APPEALS.maybeFile(this.S, {
+        derby: derbyNow, gf: myGf, conceded: myGa,
+        oppId: m.sides[1 - m.userSide].club.id,
+        fixture: this.fixture, mode: this.mode
+      });
+      if (ap) this._appealFiled = ap;
+      this.S.matchEffect = null;
+    } catch(e){}
     L.save(this.S);
     if (bannedNow.length){
       await this.narr.say(`${[...new Set(bannedNow)].join(' و')} كمل بالأصفر أو الأحمر، ومش هيلعب الماتش الجاي.`);
@@ -789,12 +805,19 @@ export function installMatchUI(Game){
         red: meSide.reds.length > 0,
         streak: stk.count || 0,
         streakKind: stk.result || null,
+        appealFiled: this._appealFiled ? this._appealFiled.by : null,
+        closedDoors: !!this._closedDoors,
+        wageDemand: (this.S.wageDemands || []).length > 0,
         attendance: this.S.attendance,
         atHome: !!m.sides[meIdx].isHome,
         myShort: m.sides[meIdx].club.short,
         oppShort: m.sides[1 - meIdx].club.short
       };
       await this.pressConference(pressCtx);
+      if (this._appealFiled){
+        for (const l of APPEALS.filingLines(this.S, this._appealFiled)) await this.narr.say(l);
+        this._appealFiled = null;
+      }
     }
 
     const box = $('#match-actions');
