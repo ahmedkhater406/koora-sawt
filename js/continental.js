@@ -2,6 +2,7 @@
 // كل حاجة بتتقرا بالصوت: هو في أي دور، مين فاضل، ومحتاج إيه عشان يعدّي.
 import { CLUB_BY_ID, CLUBS, FOREIGN_CLUBS } from './data.js';
 import { detSim, hashStr, mulberry32 } from './deterministic.js';
+import { drawGroups } from './draws.js';
 
 export const CONT_NAME = 'كأس أبطال القارات';
 export const ROUND_MS = 45 * 60 * 1000;
@@ -39,9 +40,10 @@ function groupFixtures(clubs){
 export function newContinental(clubId, seed){
   const s = Number(seed) || (now() % 1000000);
   const field = pickField(clubId, s);
-  const groups = ['A', 'B', 'C', 'D'].map((name, i) => {
-    const clubs = field.slice(i * 4, i * 4 + 4);
-    return { name, clubs, fixtures: groupFixtures(clubs) };
+  const drawn = drawGroups(CONT_NAME, field.map(id => nameOf(id)), 4, s);
+  const groups = drawn.groups.map(g => {
+    const clubs = g.teams.map(nm => field.find(id => nameOf(id) === nm)).filter(Boolean);
+    return { name: g.name, clubs, fixtures: groupFixtures(clubs) };
   });
   // تصفيات: مباراتين خروج مغلوب قبل ما تدخل المجموعات
   const field16 = field.slice();
@@ -55,6 +57,7 @@ export function newContinental(clubId, seed){
       { home: clubId, away: opp2, hs: null, as: null, winner: null, pens: false, label: 'الملحق' }
     ] },
     ko: { qf: [], sf: [], final: null },
+    drawLines: drawn.lines,
     startedAt: now(), dueAt: now() + ROUND_MS, done: false, champ: null, out: false, played: 0
   };
 }
