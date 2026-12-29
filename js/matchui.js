@@ -954,6 +954,11 @@ export function installMatchUI(Game){
       for (const a of autos) await this.narr.say(a.text);
       // الوفاء بالوعد
       for (const l of POSTMATCH.settlePromise(S, !!ctx.won)) await this.narr.say(l);
+      // الاتحاد بيحاسب
+      try {
+        const fanTrouble = (S.appeals || []).some(a => a.by === 'them' && a.status === 'filed');
+        for (const l of FED.judge(S, { fanTrouble })) await this.narr.say(l);
+      } catch(e){}
       // تقييمات اللاعيبة
       const meSide = this.M ? this.M.sides[this.M.userSide] : null;
       for (const l of POSTMATCH.ratingsLines(meSide)) await this.narr.say(l);
