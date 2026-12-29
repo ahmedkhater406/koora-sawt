@@ -61,6 +61,9 @@
       <button type="button" class="big" id="btn-team">حالة الفريق كاملة</button>
       <button type="button" class="big" id="btn-training">التدريب</button>
       <button type="button" class="big" id="btn-staff">الجهاز الفني وكلام الماتش</button>
+      <button type="button" class="big" id="btn-wages">رواتب اللاعيبة</button>
+      <button type="button" class="big" id="btn-appeals">الاستئنافات</button>
+      <button type="button" class="big primary" id="btn-meeting" hidden>اجتماع مجلس الإدارة قبل الماتش</button>
       <button type="button" class="big" id="btn-bids">عروض الأندية على لاعيبتك</button>
       <button type="button" class="big" id="btn-jobs">عروض الأندية الأجنبية</button>
       <button type="button" class="big" id="btn-nation">منتخب مصر</button>
@@ -181,6 +184,18 @@
   </section>
 
   <!-- 5.9 الكارير المحفوظ -->
+  <section class="screen" id="screen-wages" hidden aria-labelledby="h-wages">
+    <h2 id="h-wages" tabindex="-1">رواتب اللاعيبة</h2>
+    <div id="wages-body"></div>
+  </section>
+  <section class="screen" id="screen-appeals" hidden aria-labelledby="h-appeals">
+    <h2 id="h-appeals" tabindex="-1">الاستئنافات</h2>
+    <div id="appeals-body"></div>
+  </section>
+  <section class="screen" id="screen-meeting" hidden aria-labelledby="h-meeting">
+    <h2 id="h-meeting" tabindex="-1">اجتماع مجلس الإدارة</h2>
+    <div id="meeting-body"></div>
+  </section>
   <section class="screen" id="screen-staff" hidden aria-labelledby="h-staff">
     <h2 id="h-staff" tabindex="-1">الجهاز الفني وكلام الماتش</h2>
     <div id="staff-body"></div>
