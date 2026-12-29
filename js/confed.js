@@ -209,17 +209,18 @@ export function autoAdvance(c, id){
     if (c.stage === 'qual'){
       const q = userTie(c, id);
       if (!q) break;
-      const r = simTie(c.seed, 31, 0, q.home, q.away);
-      out.push({ stage: 'qual', round: 1, home: q.home, away: q.away, hs: r.hs, as: r.as, pens: r.pens, winner: r.winner, mine: true });
-      recordUserResult(c, id, r.hs, r.as, r.winner);
+      if (q.hs === null || q.hs === undefined){
+        if (!c.waiting){ c.waiting = true; out.push({ stage: 'qual', round: 1, waiting: true, mine: null }); }
+        break;
+      }
       continue;
     }
     if (c.stage === 'groups'){
       const f = userGroupFixture(c, id);
       if (f && (f.hs === null || f.hs === undefined)){
-        const r = detSim(c.seed, c.round, 0, f.home, f.away);
-        out.push({ stage: 'groups', round: c.round, home: f.home, away: f.away, hs: r.home, as: r.away, mine: true });
-        recordUserResult(c, id, r.home, r.away, null);
+        try { simGroupRound(c, id, c.round); } catch(e){}
+        if (!c.waiting){ c.waiting = true; out.push({ stage: 'groups', round: c.round, waiting: true, mine: null }); }
+        break;
       } else {
         simGroupRound(c, id, c.round);
         if (c.round < 3){ c.round++; c.dueAt = now() + ROUND_MS; }
@@ -227,12 +228,10 @@ export function autoAdvance(c, id){
       }
     } else if (c.stage === 'sf' || c.stage === 'final'){
       const t = userTie(c, id);
-      if (t){
-        const r = simTie(c.seed, c.stage === 'sf' ? 21 : 22, 0, t.home, t.away);
-        out.push({ stage: c.stage, home: t.home, away: t.away, hs: r.hs, as: r.as, pens: r.pens, winner: r.winner, mine: true });
-        Object.assign(t, r);
-        if (r.winner && r.winner !== id) c.out = true;
-        c.played = (c.played || 0) + 1;
+      if (t && (t.hs === null || t.hs === undefined)){
+        try { simOther(c, id); } catch(e){}
+        if (!c.waiting){ c.waiting = true; out.push({ stage: c.stage, waiting: true, mine: null }); }
+        break;
       }
       simOther(c, id); advance(c);
     } else break;
