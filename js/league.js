@@ -133,16 +133,24 @@ export function autoAdvanceLeague(league, clubId){
     const due = roundDueAt(league, league.round);
     if (!due || now() < due) break;
     const fixtures = roundFixtures(league, league.round);
-    let mine = null;
+    let mine = null, minePending = false;
     for (let i = 0; i < fixtures.length; i++){
       const f = fixtures[i];
-      if (clubId && (f.home === clubId || f.away === clubId)) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
+      const isMine = !!clubId && (f.home === clubId || f.away === clubId);
+      if (isMine) mine = { home: f.home, away: f.away, hs: f.hs, as: f.as };
       if (f.hs === null){
+        if (isMine){ minePending = true; continue; } // ماتش اللاعب مستنيه
         const r = detSim(league.seed, league.round, i, f.home, f.away);
         f.hs = r.home; f.as = r.away;
-        if (mine && mine.hs === null){ mine.hs = f.hs; mine.as = f.as; }
       }
     }
+    if (minePending){
+      league.waitingUser = true;
+      const t0 = tableFor(league);
+      out.push({ round: league.round, mine, pos: t0.findIndex(r => r.id === clubId) + 1, waiting: true });
+      break;
+    }
+    league.waitingUser = false;
     const t = tableFor(league);
     const pos = t.findIndex(r => r.id === clubId) + 1;
     out.push({ round: league.round, mine, pos });
@@ -180,7 +188,13 @@ export function autoAdvanceCup(cup, clubId){
     if (!due || now() < due) break;
     const stage = cup.stage;
     const myTie = cup.ties.find(t => !t.winner && (t.home === clubId || t.away === clubId));
+    const stageBefore = cup.stage, doneBefore = cup.done;
     advanceCup(cup, clubId);
+    if (myTie && !myTie.winner && cup.stage === stageBefore && !cup.done){
+      out.push({ stage, mine: null, waiting: true });
+      break;
+    }
+    if (cup.stage === stageBefore && !cup.done && doneBefore === cup.done){ break; }
     out.push({ stage, mine: myTie ? { home: myTie.home, away: myTie.away, hs: myTie.hs, as: myTie.as, winner: myTie.winner } : null });
   }
   return out;
@@ -192,10 +206,13 @@ export function leagueOver(league){
 }
 
 // خلص وقت الموسم: كمّل باقي الماتشات بالحساب
-export function finalizeLeague(league){
+export function finalizeLeague(league, clubId){
   league.fixtures.forEach((f, i) => {
-    if (f.hs === null){ const r = detSim(league.seed, f.round, i, f.home, f.away); f.hs = r.home; f.as = r.away; }
+    if (f.hs !== null) return;
+    if (clubId && (f.home === clubId || f.away === clubId)) return; // ماتش اللاعب ما بيتحسبش من غيره
+    const r = detSim(league.seed, f.round, i, f.home, f.away); f.hs = r.home; f.as = r.away;
   });
+  if (league.fixtures.some(f => f.hs === null)){ league.waitingUser = true; return league; }
   league.round = league.totalRounds + 1;
   return league;
 }
@@ -407,11 +424,14 @@ export function advanceCup(cup, clubId){
     const t = stageTies[i];
     if (t.winner) continue;
     if (t.hs === null){
+      if (clubId && (t.home === clubId || t.away === clubId)) continue; // ماتش اللاعب مستنيه
       const r = detSim(cup.seed, (cup.stageIndex || 0) + 1, i, t.home, t.away);
       t.hs = r.home; t.as = r.away;
     }
     t.winner = t.hs >= t.as ? t.home : t.away;
   }
+  if (stageTies.some(t => !t.winner)){ cup.waitingUser = true; return cup; }
+  cup.waitingUser = false;
   const winners = cup.ties.filter(x => x.stage === stage).map(t => t.winner);
   if (winners.length === 1){
     cup.done = true;
