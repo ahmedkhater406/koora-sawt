@@ -451,10 +451,10 @@ export class Match {
     const tight = (base - roll) < base * 0.45;            // قرار على الحد
     beats.push({ line: C.offside(this.nm(player)), sound: 'offsideFlag' });
     // الفار بيراجع القرارات الحدّية أكتر
-    const reviewChance = tight ? 0.42 : 0.12;
+    const reviewChance = tight ? 0.85 : 0.35;
     if (rnd() < reviewChance){
       beats.push({ line: C.varOffsideCheck(this.nm(player)), sound: 'varDrone', pause: 700 });
-      const overturn = tight ? 0.6 : 0.25;
+      const overturn = tight ? 0.75 : 0.35;
       if (rnd() < overturn){
         beats.push({ line: C.varOffsideOverturned(this.nm(player)), sound: 'ooh' });
         return { offside: false, overturned: true };
@@ -476,7 +476,7 @@ export class Match {
     const me = this.userSide;
 
     if (r < p){
-      if (rnd() < 0.09){
+      if (rnd() < 0.28){
         beats.push({ line: C.varCheck(), sound: 'varDrone', pause: 600 });
         if (rnd() < 0.45){
           beats.push({ line: C.varNoGoal(this.nm(shooter)), sound: 'boo', pause: 900 });
@@ -587,10 +587,24 @@ export class Match {
         beats.push({ line: C.red(this.nm(defender)), sound: 'card' });
       }
     } else if (cardRoll < 0.19){
-      this.sides[me].reds.push({ minute: this.minute, player: defender.name });
-      this.sides[me].xi = this.sides[me].xi.filter(x => x.name !== defender.name);
-      this._log(`${this.minute}′ كارت أحمر: ${defender.name}`);
-      beats.push({ line: C.red(this.nm(defender)), sound: 'card' });
+      // الفار بيراجع الكارت الأحمر
+      if (rnd() < 0.5){
+        beats.push({ line: C.varRedCheck(this.nm(defender)), sound: 'varDrone', pause: 700 });
+        if (rnd() < 0.4){
+          this.sides[me].yellows.push({ minute: this.minute, player: defender.name });
+          beats.push({ line: C.varRedDowngraded(this.nm(defender)), sound: 'ooh' });
+        } else {
+          this.sides[me].reds.push({ minute: this.minute, player: defender.name });
+          this.sides[me].xi = this.sides[me].xi.filter(x => x.name !== defender.name);
+          this._log(`${this.minute}′ كارت أحمر: ${defender.name}`);
+          beats.push({ line: C.varRedStands(this.nm(defender)), sound: 'card' });
+        }
+      } else {
+        this.sides[me].reds.push({ minute: this.minute, player: defender.name });
+        this.sides[me].xi = this.sides[me].xi.filter(x => x.name !== defender.name);
+        this._log(`${this.minute}′ كارت أحمر: ${defender.name}`);
+        beats.push({ line: C.red(this.nm(defender)), sound: 'card' });
+      }
     }
     if (this.zone >= 2 && rnd() < 0.3){
       beats.push({ line: C.penalty(this.sides[opp].club.short), sound: 'whistle' });
