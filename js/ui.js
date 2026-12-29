@@ -19,6 +19,9 @@ import * as SALARIES from './salaries.js';
 import * as APPEALS from './appeals.js';
 import * as BOARDMEETING from './boardmeeting.js';
 import { detSim } from './deterministic.js';
+import * as FED from './federation.js';
+import * as HOST from './hostcup.js';
+import * as SHOP from './shop.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -86,6 +89,9 @@ export class Game {
     const ba = $('#btn-appeals'); if (ba) ba.addEventListener('click', () => this.renderAppeals());
     const bwk = $('#btn-week'); if (bwk) bwk.addEventListener('click', () => this.renderWeek());
     const bch = $('#btn-challenge'); if (bch) bch.addEventListener('click', () => this.renderChallenge());
+    const bfed = $('#btn-fed'); if (bfed) bfed.addEventListener('click', () => this.renderFed());
+    const bhost = $('#btn-host'); if (bhost) bhost.addEventListener('click', () => this.renderHost());
+    const bshop = $('#btn-shop'); if (bshop) bshop.addEventListener('click', () => this.renderShop());
     const bm = $('#btn-meeting'); if (bm) bm.addEventListener('click', () => this.renderMeeting());
     const bd = $('#btn-disc'); if (bd) bd.addEventListener('click', () => this.renderDisc());
     $('#btn-squad-back').addEventListener('click', () => this.show('home'));
@@ -1989,7 +1995,8 @@ export class Game {
       bk.type = 'button';
       bk.addEventListener('click', () => this.show('home'));
       body.appendChild(bk);
-      this.show('cont', { focus: true });
+      if (!cont.drawHeard && cont.drawLines){ cont.drawHeard = true; L.save(this.S); cont.drawLines.forEach(l => this.narr.say(l)); }
+    this.show('cont', { focus: true });
       this.narr.say(cont.champ === clubId ? 'كأس أبطال القارات. أنت البطل.'
         : (cont.out && !cont.champ ? 'كأس أبطال القارات: خسرت في التصفيات وما اتأهلتش. تقدر تبدأ نسخة جديدة.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`));
       return;
@@ -2039,6 +2046,138 @@ export class Game {
     }
     lines.push(CONT.needsText(cont, clubId));
     lines.filter(Boolean).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- الاتحاد الدولي ----------
+  renderFed(){
+    const body = $('#fed-body');
+    if (!body) return;
+    body.innerHTML = '';
+    FED.ensure(this.S);
+    body.appendChild(el('p', 'card', `${FED.FED.name} — ${FED.FED.motto}.`));
+    body.appendChild(el('p', null, `${FED.FED.hq}، رئيسه ${FED.FED.president}، ${FED.FED.founded}.`));
+    body.appendChild(el('h3', null, 'قوانين الاتحاد'));
+    const ul = el('ul', 'plain');
+    FED.ruleLines().forEach(l => ul.appendChild(el('li', null, l)));
+    body.appendChild(ul);
+    body.appendChild(el('h3', null, 'اتحاد مصر'));
+    FED.demandStatusLines(this.S).forEach(l => body.appendChild(el('p', null, l)));
+    const row = el('div', 'choices');
+    const mk = (label, fn, cls) => { const b2 = el('button', 'big ' + (cls || ''), label); b2.type = 'button'; b2.addEventListener('click', fn); row.appendChild(b2); return b2; };
+    mk('اجتماع اتحاد مصر', () => {
+      FED.meetingLines(this.S).forEach(l => this.narr.say(l));
+      FED.demandLines(this.S).forEach(l => this.narr.say(l));
+    });
+    mk('إعلانات الاتحاد', () => {
+      FED.announceWorldCup().forEach(l => this.narr.say(l));
+      FED.announceConfed().forEach(l => this.narr.say(l));
+    }, 'secondary');
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    row.appendChild(bk);
+    body.appendChild(row);
+    this.show('fed', { focus: true });
+    FED.introLines().forEach(l => this.narr.say(l));
+    FED.demandStatusLines(this.S).forEach(l => this.narr.say(l));
+  }
+
+  // ---------- كأس مصر الدولية ----------
+  renderHost(){
+    const body = $('#host-body');
+    if (!body) return;
+    if (!this.S.hostCup) this.S.hostCup = HOST.newHostCup(this.S.seasonSeed || Date.now());
+    const c = this.S.hostCup;
+    body.innerHTML = '';
+    try { this.sound.anthemContinental(); } catch(e){}
+    body.appendChild(el('p', 'card', `${HOST.HOST_NAME} — مصر هي المستضيف. ${HOST.stageLabel(c)}.`));
+    body.appendChild(el('p', null, `توقّع الاتحاد المصري: ${HOST.HOST_EXPECTATION}. وميزة المستضيف: كل ماتشاتك على أرضك.`));
+    if (!c.drawHeard && c.drawLines){
+      c.drawHeard = true; L.save(this.S);
+      c.drawLines.forEach(l => this.narr.say(l));
+    }
+    if (c.done){
+      body.appendChild(el('p', 'card', c.champ === HOST.EGYPT ? 'مصر كسبت كأس مصر الدولية على أرضها.' : (c.out && !c.champ ? 'مصر خرجت من البطولة اللي هي مستضيفها.' : `البطل: ${HOST.nameOf(c.champ || '')}.`)));
+      const nb = el('button', 'big primary', 'نسخة جديدة');
+      nb.type = 'button'; nb.addEventListener('click', () => { this.S.hostCup = HOST.newHostCup(Date.now()); L.save(this.S); this.renderHost(); });
+      body.appendChild(nb);
+      const bk0 = el('button', 'big secondary', 'رجوع للقائمة');
+      bk0.type = 'button'; bk0.addEventListener('click', () => this.show('home'));
+      body.appendChild(bk0);
+      this.show('host', { focus: true });
+      this.narr.say(c.champ === HOST.EGYPT ? 'كأس مصر الدولية. مصر البطلة على أرضها.' : 'كأس مصر الدولية خلصت.');
+      return;
+    }
+    const g = HOST.groupOf(c, HOST.EGYPT);
+    if (g){
+      body.appendChild(el('h3', null, `مجموعة ${g.name}`));
+      const ul = el('ul', 'plain');
+      HOST.groupTable(g).forEach((r, i) => ul.appendChild(el('li', null, `${i + 1}: ${r.name} — ${r.pts} نقطة من ${r.p} ماتش`)));
+      body.appendChild(ul);
+    }
+    const fx = c.stage === 'groups' ? HOST.userGroupFixture(c, HOST.EGYPT) : HOST.userTie(c, HOST.EGYPT);
+    body.appendChild(el('p', 'card', HOST.needsText(c, HOST.EGYPT)));
+    const row = el('div', 'choices');
+    if (fx){
+      const opp = fx.home === HOST.EGYPT ? fx.away : fx.home;
+      const b2 = el('button', 'big primary', `العب ${HOST.stageLabel(c)} ضد ${HOST.nameOf(opp)} — على أرضك`);
+      b2.type = 'button'; b2.addEventListener('click', () => this.playHost());
+      row.appendChild(b2);
+    }
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    row.appendChild(bk);
+    body.appendChild(row);
+    this.show('host', { focus: true });
+    this.narr.say(`كأس مصر الدولية. ${HOST.stageLabel(c)}. ${HOST.needsText(c, HOST.EGYPT)}`);
+  }
+
+  playHost(){
+    const c = this.S.hostCup;
+    if (!c || c.done) return;
+    if (this.S.pendingMeeting){ this.renderMeeting(); return; }
+    const fx = c.stage === 'groups' ? HOST.userGroupFixture(c, HOST.EGYPT) : HOST.userTie(c, HOST.EGYPT);
+    if (!fx) return;
+    this.ensureNationSquad();
+    const userIsHome = fx.home === HOST.EGYPT;
+    this.startMatch(fx.home, fx.away, userIsHome ? 0 : 1, 'host', fx);
+  }
+
+  // ---------- متجر اللاعيبة ----------
+  renderShop(){
+    const body = $('#shop-body');
+    if (!body) return;
+    SHOP.ensure(this.S);
+    if (!this.S.shopStock || !this.S.shopStock.length) SHOP.refreshStock(this.S, Date.now());
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', `ميزانيتك: ${this.moneyText(this.S.budget || 0)}. الأسعار بتتغيّر كل ما تشتري.`));
+    const row = el('div', 'choices');
+    for (const item of this.S.shopStock){
+      const card = el('div', 'card');
+      card.appendChild(el('h3', null, `${item.name} — ${item.role} — تقييم ${item.rating}`));
+      card.appendChild(el('p', null, `من ${item.club}. السعر ${SHOP.money(item.price)}. الراتب ${Math.round(item.wage / 1000)} ألف في الجولة.`));
+      const b2 = el('button', 'big', `اشتري ${item.name} بـ${SHOP.money(item.price)}`);
+      b2.type = 'button';
+      b2.addEventListener('click', () => {
+        const r = SHOP.buy(this.S, item);
+        if (r.ok){ try { BOARD.onSigning(this.S); } catch(e){} }
+        L.save(this.S);
+        this.renderShop();
+        r.lines.forEach(l => this.narr.say(l));
+      });
+      card.appendChild(b2);
+      body.appendChild(card);
+    }
+    const refresh = el('button', 'big secondary', 'متجر جديد (لاعيبة تانية)');
+    refresh.type = 'button';
+    refresh.addEventListener('click', () => { SHOP.refreshStock(this.S, Date.now()); L.save(this.S); this.renderShop(); this.narr.say('جبت لاعيبة جديدة للمتجر.'); });
+    row.appendChild(refresh);
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    row.appendChild(bk);
+    body.appendChild(row);
+    this.show('shop', { focus: true });
+    this.narr.say(`متجر اللاعيبة. ميزانيتك ${this.moneyText(this.S.budget || 0)}. عندك ${this.S.shopStock.length} لاعيبة معروضين.`);
+    SHOP.stockLines(this.S).forEach(l => this.narr.say(l));
   }
 
   // ---------- تحدي مع صاحبك ----------
@@ -2507,7 +2646,8 @@ export class Game {
       bk.type = 'button';
       bk.addEventListener('click', () => this.renderNation());
       body.appendChild(bk);
-      this.show('confed', { focus: true });
+      if (!c.drawHeard && c.drawLines){ c.drawHeard = true; L.save(this.S); c.drawLines.forEach(l => this.narr.say(l)); }
+    this.show('confed', { focus: true });
       this.narr.say(c.champ === me ? 'كأس القارات. مصر البطل.' : `كأس القارات خلصت، والبطل ${CONFED.nameOf(c.champ || '')}.`);
       return;
     }
