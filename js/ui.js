@@ -12,6 +12,12 @@ import * as SERVER from './server.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
+// كلام طبيعي للأرقام: الترتيب وعدد الماتشات
+const ORD_AR = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث', 4: 'الرابع', 5: 'الخامس', 6: 'السادس', 7: 'السابع', 8: 'الثامن', 9: 'التاسع', 10: 'العاشر', 11: 'الحادي عشر', 12: 'الثاني عشر' };
+const ordAr = (n) => ORD_AR[n] || String(n);
+const matchCountAr = (n) => n === 1 ? 'ماتش واحد' : n === 2 ? 'ماتشين' : `${n} ماتشات`;
+const pointsAr = (n) => n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتين' : (n <= 10 ? `${n} نقط` : `${n} نقطة`);
+const pointsBe = (n) => n === 1 ? 'بنقطة واحدة' : n === 2 ? 'بنقطتين' : `بـ${pointsAr(n)}`;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
 export class Game {
@@ -701,6 +707,28 @@ export class Game {
         lgBtn.hidden = true;
       }
     }
+    // مركزك في الدوري: بيتقال على طول من غير ما تفتح الجدول
+    const lgNow = this.S.league;
+    if (lgNow && lgNow.fixtures && lgNow.fixtures.length){
+      const rows = L.tableFor(lgNow);
+      const my = rows.findIndex(r => r.id === this.S.clubId);
+      if (my >= 0 && rows[my].p > 0){
+        const me = rows[my];
+        extra += ` أنت ${ordAr(my + 1)} في الدوري ${pointsBe(me.pts)} من ${matchCountAr(me.p)}.`;
+        const second = rows[1];
+        if (my === 0){
+          if (!second) extra += ' متصدر.';
+          else if (me.pts === second.pts) extra += ' متصدر بفارق الأهداف.';
+          else extra += ` متصدر بفارق ${pointsAr(me.pts - second.pts)}.`;
+        } else if (rows[0]){
+          const gap = rows[0].pts - me.pts;
+          if (gap === 0) extra += ` وعلى نفس نقاط ${rows[0].name}، والفرق في الأهداف.`;
+          else extra += ` فاضل ${pointsAr(gap)} عن ${rows[0].name}.`;
+        }
+        const form = L.formFor(lgNow, this.S.clubId, 5);
+        if (form.length >= 3) extra += ` آخر ${form.length} ماتشات: ${L.formText(form)}.`;
+      }
+    }
     const cpBtn = $('#btn-next-cup');
     if (cpBtn){
       const cup = this.S.cup;
@@ -715,13 +743,13 @@ export class Game {
       }
     }
     const inj = CAREER.injuredNames(this.S);
-    if (inj.length) extra += ` وفي ${inj.length} مصابين: ${inj.join('، و')}.`;
+    if (inj.length) extra += inj.length === 1 ? ` وفي مصاب واحد: ${inj[0]}.` : ` وفي ${inj.length} مصابين: ${inj.join('، و')}.`;
     const sus = CAREER.suspendedNames(this.S);
-    if (sus.length) extra += ` وفي موقوفين: ${sus.join('، و')}.`;
+    if (sus.length) extra += sus.length === 1 ? ` وفي موقوف واحد: ${sus[0]}.` : ` وفي موقوفين: ${sus.join('، و')}.`;
     const bids = this.S.bids || [];
-    if (bids.length) extra += ` عندك ${bids.length} عروض من أندية تانية على لاعيبتك.`;
+    if (bids.length) extra += bids.length === 1 ? ' عندك عرض واحد من نادي تاني على لاعب من لاعيبتك.' : ` عندك ${bids.length} عروض من أندية تانية على لاعيبتك.`;
     const ac = (this.S.academy || []).length;
-    if (ac) extra += ` وفي ${ac} مواهب في الأكاديمية.`;
+    if (ac) extra += ac === 1 ? ' وفي موهبة واحدة في الأكاديمية.' : ` وفي ${ac} مواهب في الأكاديمية.`;
     extra += ' ' + EXTRAS.dailyText(this.S);
     this.ensureNation();
     const intlFx = this.S.intl ? INTL.intlUserFixture(this.S.intl) : null;
