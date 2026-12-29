@@ -157,6 +157,30 @@ export async function pullInto(localFixtures, meta){
   return applied;
 }
 
+// ---------- تحدي بين صاحبين ----------
+export async function createChallenge(meta){
+  const r = await call('/api/challenge', {
+    method: 'POST', headers: HDRS,
+    body: JSON.stringify({ home: meta.home, away: meta.away, homeName: meta.homeName, awayName: meta.awayName, seed: meta.seed || 0 })
+  });
+  return r && r.code ? r : null;
+}
+
+export async function getChallenge(code){
+  const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (clean.length < 6) return null;
+  const r = await call('/api/challenge?code=' + encodeURIComponent(clean));
+  return r && r.challenge ? r.challenge : null;
+}
+
+export async function postChallengeResult(code, slot, hs, as){
+  const r = await call('/api/challenge/result', {
+    method: 'POST', headers: HDRS,
+    body: JSON.stringify({ code, slot, hs, as })
+  });
+  return r && r.challenge ? r.challenge : null;
+}
+
 export async function saveCareer(state){
   const r = await call('/api/career', {
     method: 'POST', headers: HDRS,
