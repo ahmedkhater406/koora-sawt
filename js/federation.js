@@ -109,6 +109,41 @@ export function demandStatusLines(S){
   ];
 }
 
+// الاتحاد بيحاسب: تحذير، غرامة، أو إيقاف — للاتحاد المحلي أو لرئيس النادي
+export function judge(S, ctx = {}){
+  ensure(S);
+  const f = S.egyptFed;
+  f.log = f.log || [];
+  const out = [];
+  const patience = f.patience == null ? 3 : f.patience;
+  if (patience <= 0){
+    const fine = 5000000;
+    S.budget = Math.max(0, (S.budget || 0) - fine);
+    f.log.push({ when: Date.now(), kind: 'sanction', fine });
+    out.push(`قرار من ${NATIONAL_FEDS.egypt.name}: غرامة 5 مليون جنيه على النادي بسبب تكرار النتايج السيئة للمنتخب، وصبر الاتحاد اتصفّر.`);
+    f.patience = 1;
+  } else if (patience === 1){
+    f.log.push({ when: Date.now(), kind: 'warn' });
+    out.push(`تحذير رسمي من ${NATIONAL_FEDS.egypt.name}: لو النتيجة الجاية ما جابتش نتيجة، الاتحاد هيفرض غرامة.`);
+  }
+  if (ctx.fanTrouble){
+    const fine = 2000000;
+    S.budget = Math.max(0, (S.budget || 0) - fine);
+    f.log.push({ when: Date.now(), kind: 'fanFine', fine });
+    out.push(`الاتحاد فرض غرامة 2 مليون على النادي بعد شغب الجمهور في الديربي. رئيس النادي أحمد خاطر مسؤول عن الانضباط.`);
+  }
+  return out;
+}
+
+export function sanctionLines(S){
+  ensure(S);
+  const log = (S.egyptFed && S.egyptFed.log) || [];
+  if (!log.length) return ['مفيش قرارات أو عقوبات من الاتحاد.'];
+  return log.slice(-5).map(x => x.kind === 'sanction'
+    ? `عقوبة: غرامة ${Math.round((x.fine || 0) / 1000000)} مليون جنيه.`
+    : x.kind === 'fanFine' ? `غرامة شغب جمهور ${Math.round((x.fine || 0) / 1000000)} مليون.` : 'تحذير رسمي من الاتحاد.');
+}
+
 export function reactToResult(S, won, isIntl){
   ensure(S);
   if (!isIntl) return [];
