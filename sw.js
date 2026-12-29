@@ -1,12 +1,12 @@
 // سيرفس وركر كورة صوت: بيخلي اللعبة تفتح بسرعة وتشتغل من غير نت
-const CACHE = 'koora-sawt-v13';
+const CACHE = 'koora-sawt-v14';
 const ASSETS = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/audio.js', './js/speak.js', './js/data.js', './js/clubs-real.js',
   './js/clubs-foreign.js', './js/nations.js', './js/league.js', './js/match.js',
   './js/matchui.js', './js/commentary.js', './js/ui.js', './js/career.js',
   './js/extras.js', './js/intl.js', './js/refs.js', './js/server.js',
-  './js/clock.js', './js/deterministic.js', './js/continental.js', './js/confed.js', './js/joboffers.js', './js/board.js', './js/discipline.js', './js/staff.js',
+  './js/clock.js', './js/deterministic.js', './js/continental.js', './js/confed.js', './js/joboffers.js', './js/board.js', './js/discipline.js', './js/staff.js', './js/salaries.js', './js/appeals.js', './js/boardmeeting.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 
