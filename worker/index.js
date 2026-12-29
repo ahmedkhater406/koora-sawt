@@ -175,15 +175,16 @@ export default {
         if (!comp) return json({ error: 'unknown comp' }, 404);
         if (round > comp.total_rounds) return json({ error: 'round out of range' }, 400);
         const due = comp.starts_at + round * comp.round_ms;
-        if (round < comp.round) return json({ error: 'round closed', closedAt: due }, 409);
-        if (Date.now() >= due + GRACE_MS) return json({ error: 'round closed', closedAt: due }, 409);
+        // النتيجة اللي فاتت مش خطأ: بنرد 200 من غير ما نكتب حاجة
+        if (round < comp.round) return json({ ok: true, skipped: 'closed', closedAt: due });
+        if (Date.now() >= due + GRACE_MS) return json({ ok: true, skipped: 'closed', closedAt: due });
         const existing = await env.DB.prepare('SELECT home, away, hs, "as", by_player FROM fixtures WHERE comp_id = ? AND round = ? AND idx = ?')
           .bind(b.compId, round, idx).first();
         if (existing){
           if (existing.by_player === 1 || (existing.hs !== null && existing.hs !== undefined)){
-            return json({ error: 'already recorded' }, 409);
+            return json({ ok: true, skipped: 'recorded' });
           }
-          if (existing.home !== b.home || existing.away !== b.away) return json({ error: 'fixture mismatch' }, 409);
+          if (existing.home !== b.home || existing.away !== b.away) return json({ ok: true, skipped: 'mismatch' });
         }
         const hs = Math.max(0, Math.min(9, Math.round(Number(b.hs) || 0)));
         const as = Math.max(0, Math.min(9, Math.round(Number(b.as) || 0)));
