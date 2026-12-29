@@ -293,6 +293,98 @@ export function trophyLine(t){
   return `${t.name}${t.note ? ' — ' + t.note : ''}`;
 }
 
+// ---------- السجلات والإنجازات ----------
+export const ACHIEVEMENTS = [
+  { id: 'firstWin',   name: 'أول فوز',              note: 'اكسب أول ماتش ليك' },
+  { id: 'streak3',    name: '3 انتصارات ورا بعض',   note: 'اكسب 3 ماتشات متتالية' },
+  { id: 'streak5',    name: '5 انتصارات ورا بعض',   note: 'اكسب 5 ماتشات متتالية' },
+  { id: 'bigWin',     name: 'فوز كبير',             note: 'اكسب بفارق 3 أهداف أو أكتر' },
+  { id: 'thrash',     name: 'خماسية',               note: 'سجل 5 أهداف في ماتش واحد' },
+  { id: 'cleanSheet', name: 'شبكة نظيفة',           note: 'اكسب من غير ما ياخدوا منك هدف' },
+  { id: 'cupWinner',  name: 'بطل كأس',              note: 'اكسب أي كأس' },
+  { id: 'leagueTitle',name: 'بطل الدوري',           note: 'خد لقب دوري' },
+  { id: 'worldCup',   name: 'بطل العالم',           note: 'اكسب كأس العالم مع المنتخب' },
+  { id: 'goals100',   name: '100 هدف',              note: 'سجل 100 هدف في مسيرتك' },
+  { id: 'matches50',  name: '50 ماتش',              note: 'العب 50 ماتش' },
+  { id: 'academyStar',name: 'نجم من الأكاديمية',    note: 'طلّع موهبة من الأكاديمية للفريق الأول' }
+];
+
+export function ensureRecords(S){
+  ensure(S);
+  S.records = S.records || {};
+  const r = S.records;
+  if (!r.biggestWin) r.biggestWin = null;
+  if (r.longestStreak == null) r.longestStreak = 0;
+  if (r.totalGoals == null) r.totalGoals = 0;
+  if (r.cleanSheets == null) r.cleanSheets = 0;
+  if (r.matches == null) r.matches = 0;
+  if (!r.topScorer) r.topScorer = null;
+  S.achievements = S.achievements || {};
+  return r;
+}
+
+// بعد كل ماتش: نحدّث السجلات ونشوف إنجازات جديدة
+export function afterMatchRecords(S, res){
+  ensureRecords(S);
+  const r = S.records;
+  r.matches = (r.matches || 0) + 1;
+  r.totalGoals = (r.totalGoals || 0) + (res.gf || 0);
+  if (res.won && (res.conceded || 0) === 0) r.cleanSheets = (r.cleanSheets || 0) + 1;
+  if (res.won && (res.diff || 0) >= 0){
+    const diff = res.gf - res.conceded;
+    if (!r.biggestWin || diff > r.biggestWin.diff || (diff === r.biggestWin.diff && res.gf > r.biggestWin.gf)){
+      r.biggestWin = { diff, gf: res.gf, conceded: res.conceded, opp: res.oppShort || '', when: Date.now() };
+    }
+  }
+  const st = res.winStreak || 0;
+  if (st > (r.longestStreak || 0)) r.longestStreak = st;
+  const sc = S.scorers || {};
+  let best = null;
+  for (const n of Object.keys(sc)) if (!best || sc[n].goals > sc[best].goals) best = n;
+  if (best) r.topScorer = { name: best, goals: sc[best].goals };
+  return r;
+}
+
+export function unlock(S, id){
+  ensureRecords(S);
+  if (S.achievements[id]) return null;
+  S.achievements[id] = Date.now();
+  const a = ACHIEVEMENTS.find(x => x.id === id);
+  return a ? a.name : id;
+}
+
+export function checkAchievements(S, res){
+  ensureRecords(S);
+  const r = S.records;
+  const got = [];
+  const tryUnlock = (id, cond) => { if (cond){ const n = unlock(S, id); if (n) got.push(n); } };
+  tryUnlock('firstWin', res.won);
+  tryUnlock('streak3', (res.winStreak || 0) >= 3);
+  tryUnlock('streak5', (res.winStreak || 0) >= 5);
+  tryUnlock('bigWin', res.won && (res.gf - res.conceded) >= 3);
+  tryUnlock('thrash', (res.gf || 0) >= 5);
+  tryUnlock('cleanSheet', res.won && (res.conceded || 0) === 0);
+  tryUnlock('goals100', (r.totalGoals || 0) >= 100);
+  tryUnlock('matches50', (r.matches || 0) >= 50);
+  return got;
+}
+
+export function recordsLines(S){
+  ensureRecords(S);
+  const r = S.records;
+  const lines = [];
+  const got = Object.keys(S.achievements || {});
+  const unlocked = ACHIEVEMENTS.filter(a => got.includes(a.id));
+  const locked = ACHIEVEMENTS.filter(a => !got.includes(a.id));
+  lines.push(unlocked.length ? `إنجازاتك (${unlocked.length} من ${ACHIEVEMENTS.length}): ${unlocked.map(a => a.name).join('، و')}.` : 'لسه مفيش إنجازات. أول فوز هيفتح أول إنجاز.');
+  if (locked.length) lines.push(`الباقي: ${locked.slice(0, 4).map(a => `${a.name} (${a.note})`).join('، و')}.`);
+  lines.push(`السجلات: ${r.matches || 0} ماتش لعبتهم، وسجلت ${r.totalGoals || 0} هدف، و${r.cleanSheets || 0} ماتش بشبكة نظيفة.`);
+  if (r.biggestWin) lines.push(`أكبر فوز: ${r.biggestWin.gf} مقابل ${r.biggestWin.conceded} على ${r.biggestWin.opp}.`);
+  if (r.longestStreak) lines.push(`أطول سلسلة انتصارات: ${r.longestStreak}.`);
+  if (r.topScorer) lines.push(`أكثر هداف في مسيرتك: ${r.topScorer.name} بـ${r.topScorer.goals} هدف.`);
+  return lines;
+}
+
 // ---------- تحدي اليوم ----------
 export function todayKey(){
   try {
