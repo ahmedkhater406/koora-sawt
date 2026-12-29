@@ -5,7 +5,7 @@ import { detSim, hashStr, mulberry32 } from './deterministic.js';
 
 export const CONT_NAME = 'كأس أبطال القارات';
 export const ROUND_MS = 45 * 60 * 1000;
-export const STAGES = { groups: 'دور المجموعات', qf: 'ربع النهائي', sf: 'نصف النهائي', final: 'النهائي', done: 'خلصت' };
+export const STAGES = { qual: 'التصفيات', groups: 'دور المجموعات', qf: 'ربع النهائي', sf: 'نصف النهائي', final: 'النهائي', done: 'خلصت' };
 
 const now = () => Date.now();
 export const nameOf = (id) => (CLUB_BY_ID[id] ? CLUB_BY_ID[id].name : id);
@@ -43,8 +43,17 @@ export function newContinental(clubId, seed){
     const clubs = field.slice(i * 4, i * 4 + 4);
     return { name, clubs, fixtures: groupFixtures(clubs) };
   });
+  // تصفيات: مباراتين خروج مغلوب قبل ما تدخل المجموعات
+  const field16 = field.slice();
+  const meIdx = field16.indexOf(clubId);
+  const opp1 = field16[(meIdx + 5) % 16];
+  const opp2 = field16[(meIdx + 9) % 16];
   return {
-    name: CONT_NAME, seed: s, stage: 'groups', round: 1, groups,
+    name: CONT_NAME, seed: s, stage: 'qual', round: 1, groups,
+    qual: { round: 1, ties: [
+      { home: clubId, away: opp1, hs: null, as: null, winner: null, pens: false, label: 'الدور التمهيدي' },
+      { home: clubId, away: opp2, hs: null, as: null, winner: null, pens: false, label: 'الملحق' }
+    ] },
     ko: { qf: [], sf: [], final: null },
     startedAt: now(), dueAt: now() + ROUND_MS, done: false, champ: null, out: false, played: 0
   };
@@ -125,6 +134,10 @@ function buildKnockout(cont){
 
 export function userTie(cont, clubId){
   if (!cont) return null;
+  if (cont.stage === 'qual'){
+    const q = cont.qual && cont.qual.ties ? cont.qual.ties[cont.qual.round - 1] : null;
+    return q && !q.winner ? q : null;
+  }
   if (cont.stage === 'qf' || cont.stage === 'sf') return (cont.ko[cont.stage] || []).find(t => !t.winner && (t.home === clubId || t.away === clubId)) || null;
   if (cont.stage === 'final'){ const f = cont.ko.final; return f && !f.winner && (f.home === clubId || f.away === clubId) ? f : null; }
   return null;
@@ -182,6 +195,28 @@ function advanceStage(cont, clubId){
 // سجّل نتيجته، وكمّل باقي البطولة
 export function recordUserResult(cont, clubId, hs, as, pensWinnerId){
   if (!cont) return null;
+  if (cont.stage === 'qual'){
+    const q = cont.qual.ties[cont.qual.round - 1];
+    if (!q) return null;
+    q.hs = hs; q.as = as;
+    if (hs > as) q.winner = q.home;
+    else if (hs < as) q.winner = q.away;
+    else if (pensWinnerId) { q.winner = pensWinnerId; q.pens = true; }
+    cont.played = (cont.played || 0) + 1;
+    if (q.winner !== clubId){
+      cont.out = true; cont.done = true; cont.stage = 'done';
+      return q;
+    }
+    if (cont.qual.round < 2){
+      cont.qual.round++;
+      cont.dueAt = now() + ROUND_MS;
+    } else {
+      cont.stage = 'groups';
+      cont.round = 1;
+      cont.dueAt = now() + ROUND_MS;
+    }
+    return q;
+  }
   if (cont.stage === 'groups'){
     const f = userGroupFixture(cont, clubId);
     if (!f) return null;
@@ -214,6 +249,15 @@ export function autoAdvance(cont, clubId){
   let guard = 0;
   while (cont && !cont.done && guard++ < 10){
     if (now() < (cont.dueAt || 0)) break;
+    if (cont.stage === 'qual'){
+      const q = userTie(cont, clubId);
+      if (q){
+        const r = simTie(cont.seed, 9 + cont.qual.round, 0, q.home, q.away, true);
+        out.push({ stage: 'qual', round: cont.qual.round, home: q.home, away: q.away, hs: r.hs, as: r.as, pens: r.pens, winner: r.winner, mine: true });
+        recordUserResult(cont, clubId, r.hs, r.as, r.winner);
+      } else break;
+      continue;
+    }
     if (cont.stage === 'groups'){
       const f = userGroupFixture(cont, clubId);
       if (f && (f.hs === null || f.hs === undefined)){
@@ -243,6 +287,10 @@ export function autoAdvance(cont, clubId){
 
 export function stageLabel(cont){
   if (!cont) return '';
+  if (cont.stage === 'qual'){
+    const q = cont.qual && cont.qual.ties ? cont.qual.ties[cont.qual.round - 1] : null;
+    return `${q ? q.label : 'التصفيات'} — تصفيات كأس أبطال القارات، مباراة ${cont.qual.round} من 2`;
+  }
   if (cont.stage === 'groups') return `دور المجموعات، الجولة ${cont.round} من 3`;
   return STAGES[cont.stage] || '';
 }
@@ -250,6 +298,12 @@ export function stageLabel(cont){
 // محتاج إيه عشان يعدّي؟
 export function needsText(cont, clubId){
   if (!cont) return '';
+  if (cont.stage === 'qual'){
+    const q = userTie(cont, clubId);
+    if (!q) return 'خلصت التصفيات.';
+    const opp = q.home === clubId ? q.away : q.home;
+    return `${q.label} في التصفيات ضد ${nameOf(opp)}. مباراة واحدة، والفوز بس هو اللي يدخّلك البطولة. التعادل بيروح لركلات الترجيح. لو خسرت، البطولة دي تخلص بالنسبة لك.`;
+  }
   if (cont.stage === 'groups'){
     const g = groupOf(cont, clubId);
     if (!g) return '';
