@@ -125,6 +125,18 @@ export async function pushResult(meta, round, idx, home, away, hs, as){
   return !!(r && r.ok);
 }
 
+// الماتشات اللي السيرفر سجلها بالفعل (عشان ما نبعتش حاجة مرفوضة أصلاً)
+export async function recordedKeys(meta){
+  if (!meta || !meta.id) return {};
+  const data = await call('/api/comp?id=' + encodeURIComponent(meta.id));
+  const out = {};
+  if (data && data.results){
+    for (const r of data.results) out[r.round + '|' + r.idx] = 1;
+  }
+  if (data && data.comp && data.comp.round) out._round = data.comp.round;
+  return out;
+}
+
 // بنقرا نتايج السيرفر ونملا بس الماتشات اللي ما اتلعبتش عندنا
 export async function pullInto(localFixtures, meta){
   if (!meta || !meta.id) return 0;
