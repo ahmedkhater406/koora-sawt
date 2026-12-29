@@ -7,6 +7,7 @@ import * as CAREER from './career.js';
 import * as EXTRAS from './extras.js';
 import * as INTL from './intl.js';
 import * as CONT from './continental.js';
+import * as CONFED from './confed.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -31,7 +32,7 @@ export function installMatchUI(Game){
         else if (rec.ban <= 0) rec.ban = 0;
       }
     }
-    const isIntl = mode === 'intl';
+    const isIntl = mode === 'intl' || mode === 'confed';
     if (isIntl && (!this.S.nationSquad || !this.S.nationSquad.length)) this.ensureNationSquad();
     const injured = isIntl ? [] : CAREER.injuredNames(this.S);
     const intlKnockout = isIntl && this.S.intl && this.S.intl.format === 'knockout';
@@ -39,7 +40,7 @@ export function installMatchUI(Game){
     this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
-    this.needsWinner = mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups');
+    this.needsWinner = mode === 'cup' || mode === 'friendly' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups');
     this.fixture = fixture;
     this.userSide = userSide;
     this.saveMatch();
@@ -544,6 +545,19 @@ export function installMatchUI(Game){
       this.fixture.pens = shootoutWinner !== null;
       L.advanceCup(this.S.cup, this.S.clubId);
       this.pushEvent(`كأس النيل: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      L.save(this.S);
+    }
+    if (this.mode === 'confed' && this.fixture){
+      const cf = this.S.confed;
+      const pensId = shootoutWinner === null ? null : (shootoutWinner === 0 ? this.fixture.home : this.fixture.away);
+      this.fixture.hs = sh; this.fixture.as = sa;
+      CONFED.recordUserResult(cf, CONFED.EGYPT, sh, sa, pensId);
+      this.pushEvent(`${CONFED.CONFED_NAME}: ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
+      if (cf && cf.champ === CONFED.EGYPT){
+        EXTRAS.addTrophy(this.S, CONFED.CONFED_NAME, 'منتخب', 'بطل القارات مع مصر');
+        this.S.budget = (this.S.budget || 0) + 6000000;
+        this.pushEvent(`مصر كسبت ${CONFED.CONFED_NAME}! المكافأة 6 مليون جنيه.`);
+      }
       L.save(this.S);
     }
     if (this.mode === 'cont' && this.fixture){
