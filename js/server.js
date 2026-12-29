@@ -1,37 +1,51 @@
 // التواصل مع سيرفر كورة صوت (كلاودفلير): تسجيل البطولات، النتايج، والكارير
 const API = 'https://koora-api.khater2010a.workers.dev';
 
-// كود الكارير: 6 حروف/أرقام، بيتقال بالصوت وبيتكتب على أي جهاز تاني
+// الكارير: مفتاح طويل (كلمة السر) بيتخزن على الجهاز، وكود قصير للتنقّل بين الأجهزة بس
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export function makeCode(){
-  let out = '';
-  for (let i = 0; i < 6; i++) out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-  return out;
-}
+const HDRS = { 'content-type': 'application/json', 'x-koora-client': 'koora-1' };
 
-function deviceId(){
+function randHex(n){
   try {
-    let id = localStorage.getItem('koora-device');
-    if (!id){
-      id = makeCode();
-      localStorage.setItem('koora-device', id);
-    }
-    return id;
-  } catch(e){ return 'DEV000'; }
+    const buf = new Uint8Array(n);
+    crypto.getRandomValues(buf);
+    let out = '';
+    for (const b of buf) out += b.toString(16).padStart(2, '0');
+    return out;
+  } catch(e){
+    let out = '';
+    while (out.length < n * 2) out += Math.floor(Math.random() * 16).toString(16);
+    return out;
+  }
 }
 
-export function careerCode(){ return deviceId(); }
+// المفتاح الطويل: مش بيتقال ولا بيتكتب، هو اللي بيفتح الكارير
+export function deviceKey(){
+  try {
+    let k = localStorage.getItem('koora-key');
+    if (!k || k.length < 32){
+      k = randHex(24);
+      localStorage.setItem('koora-key', k);
+    }
+    return k;
+  } catch(e){ return 'nokey-nokey-nokey-nokey'; }
+}
 
-export function setCareerCode(code){
-  const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  if (clean.length < 4) return null;
-  try { localStorage.setItem('koora-device', clean); } catch(e){}
-  return clean;
+function rememberCode(code){
+  if (!code) return;
+  try { localStorage.setItem('koora-code', String(code).toUpperCase()); } catch(e){}
+}
+
+// الكود اللي بيتقال بالصوت وبيتنقل بيه من جهاز لجهاز
+export function careerCode(){
+  try {
+    return localStorage.getItem('koora-code') || localStorage.getItem('koora-device') || '';
+  } catch(e){ return ''; }
 }
 
 async function call(path, opts){
   try {
-    const res = await fetch(API + path, Object.assign({ cache: 'no-store' }, opts || {}));
+    const res = await fetch(API + path, Object.assign({ cache: 'no-store', headers: HDRS }, opts || {}));
     if (!res.ok) return null;
     return await res.json();
   } catch(e){ return null; }
@@ -98,14 +112,14 @@ export function intlMeta(intl){
 
 export async function registerComp(meta){
   if (!meta || !meta.id) return false;
-  const r = await call('/api/comp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(meta) });
+  const r = await call('/api/comp', { method: 'POST', headers: HDRS, body: JSON.stringify(meta) });
   return !!(r && r.ok);
 }
 
 export async function pushResult(meta, round, idx, home, away, hs, as){
   if (!meta || !meta.id) return false;
   const r = await call('/api/result', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: HDRS,
     body: JSON.stringify({ compId: meta.id, round, idx, home, away, hs, as })
   });
   return !!(r && r.ok);
@@ -133,14 +147,32 @@ export async function pullInto(localFixtures, meta){
 
 export async function saveCareer(state){
   const r = await call('/api/career', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ device: deviceId(), updatedAt: state.savedAt || Date.now(), state })
+    method: 'POST', headers: HDRS,
+    body: JSON.stringify({ key: deviceKey(), code: careerCode(), updatedAt: state.savedAt || Date.now(), state })
   });
+  if (r && r.code) rememberCode(r.code);
   return !!(r && r.ok);
 }
 
 export async function loadCareer(){
-  return await call('/api/career?device=' + encodeURIComponent(deviceId()));
+  const r = await call('/api/career?key=' + encodeURIComponent(deviceKey()) + '&code=' + encodeURIComponent(careerCode()));
+  if (r && r.code) rememberCode(r.code);
+  return r;
 }
 
-export { deviceId, API };
+// الكود بيتستخدم مرة واحدة: بناخد نسخة من الكارير وبنستلم كود جديد
+export async function claimCareer(code){
+  const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (clean.length < 6) return null;
+  const r = await call('/api/career/claim', {
+    method: 'POST', headers: HDRS,
+    body: JSON.stringify({ key: deviceKey(), code: clean })
+  });
+  if (r && r.ok){
+    rememberCode(r.code);
+    return r;
+  }
+  return null;
+}
+
+export { deviceKey as deviceId, API };
