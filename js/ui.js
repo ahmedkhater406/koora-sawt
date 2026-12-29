@@ -2060,6 +2060,10 @@ export class Game {
     const ul = el('ul', 'plain');
     FED.ruleLines().forEach(l => ul.appendChild(el('li', null, l)));
     body.appendChild(ul);
+    body.appendChild(el('h3', null, 'قرارات الاتحاد'));
+    const ulc = el('ul', 'plain');
+    FED.sanctionLines(this.S).forEach(l => ulc.appendChild(el('li', null, l)));
+    body.appendChild(ulc);
     body.appendChild(el('h3', null, 'اتحاد مصر'));
     FED.demandStatusLines(this.S).forEach(l => body.appendChild(el('p', null, l)));
     const row = el('div', 'choices');
@@ -2650,6 +2654,9 @@ export class Game {
     this.show('confed', { focus: true });
       this.narr.say(c.champ === me ? 'كأس القارات. مصر البطل.' : `كأس القارات خلصت، والبطل ${CONFED.nameOf(c.champ || '')}.`);
       return;
+    }
+    if (c.out && !c.done && c.stage !== 'qual'){
+      body.appendChild(el('p', 'card', 'مصر ما اتأهلتش لكأس القارات، والقرعة اتعملت من غيرها. البطولة بتكمل من غيرنا.'));
     }
     const g = CONFED.groupOf(c, me);
     if (g){
