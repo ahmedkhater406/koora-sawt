@@ -15,6 +15,13 @@ export class Narrator {
       this._pickVoice();
       window.speechSynthesis.addEventListener?.('voiceschanged', () => this._pickVoice());
       window.speechSynthesis.onvoiceschanged = () => this._pickVoice();
+      // iOS بيعلّق الصوت وهو في الخلفية أو بعد قفل الشاشة: بنفكّه أول ما يرجع
+      try {
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) return;
+          try { if (window.speechSynthesis.paused) window.speechSynthesis.resume(); } catch(e){}
+        });
+      } catch(e){}
     }
   }
 
@@ -96,20 +103,44 @@ export class Narrator {
         return;
       }
       if (!this.supported){ resolve(); return; }
-      let done = false;
-      const finish = () => { if (!done){ done = true; resolve(); } };
-      const u = new SpeechSynthesisUtterance(line);
-      u.lang = 'ar-EG';
-      if (this.voice) u.voice = this.voice;
-      u.rate = (job && job.rate) || this.rate;
-      u.pitch = (job && job.pitch) || 1;
-      u.volume = this.volume;
-      u.onend = finish;
-      u.onerror = finish;
+      const synth = window.speechSynthesis;
+      let done = false, started = false, retried = false;
+      const timers = [];
+      const clearTimers = () => { for (const t of timers) clearTimeout(t); timers.length = 0; };
+      const finish = () => { if (done) return; done = true; clearTimers(); resolve(); };
+      const build = () => {
+        const u = new SpeechSynthesisUtterance(line);
+        u.lang = 'ar-EG';
+        if (this.voice) u.voice = this.voice;
+        u.rate = (job && job.rate) || this.rate;
+        u.pitch = (job && job.pitch) || 1;
+        u.volume = this.volume;
+        u.onstart = () => { started = true; };
+        u.onend = finish;
+        u.onerror = finish;
+        return u;
+      };
+      const speakOnce = (u) => {
+        try {
+          if (synth.paused) synth.resume();
+          synth.speak(u);
+        } catch(e){ finish(); }
+      };
+      speakOnce(build());
+      // لو مفيش أي كلام بدأ ومفيش حاجة في الطابور، يبقى الصوت اتعلّق: بنفكّه ونعيد مرة واحدة
+      timers.push(setTimeout(() => {
+        if (started || done) return;
+        let stuck = false;
+        try { stuck = !synth.speaking && !synth.pending; } catch(e){ stuck = true; }
+        if (!stuck) return;
+        try { synth.cancel(); synth.resume(); } catch(e){}
+        if (retried){ finish(); return; }
+        retried = true;
+        speakOnce(build());
+        timers.push(setTimeout(() => { if (!started && !done) finish(); }, 2200));
+      }, 1700));
       // شبكة أمان لو onend ما اتنفذش (بيحصل في iOS أحيانًا)
-      const guard = Math.max(2500, line.length * 190);
-      setTimeout(finish, guard);
-      try { window.speechSynthesis.speak(u); } catch(e){ finish(); }
+      timers.push(setTimeout(finish, Math.max(2500, line.length * 190)));
     });
   }
 }
