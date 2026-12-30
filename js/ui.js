@@ -374,30 +374,6 @@ export class Game {
         return true;
       }
     }
-    try { BOARD.tick(this.S).forEach(l => news.push(l)); } catch(e){}
-    try { if (sync.delta > 0) SALARIES.tick(this.S, sync.delta).forEach(l => news.push(l)); } catch(e){}
-    try { APPEALS.tick(this.S).forEach(l => news.push(l)); } catch(e){}
-    try {
-      if (!this.S.pendingMeeting){
-        const mm = BOARDMEETING.maybeMeeting(this.S);
-        if (mm){ this.S.pendingMeeting = mm; news.push('مجلس الإدارة طالب اجتماع قبل الماتش الجاي. افتح "اجتماع مجلس الإدارة" تسمع السبب والخيارات.'); }
-      }
-    } catch(e){}
-    // الراتب الشهري بيتقبض مع الجولات
-    if (sync.delta > 0 && this.S.wage && this.S.career && this.S.career.status === 'manager'){
-      this.S.budget = (this.S.budget || 0) + this.S.wage * sync.delta;
-      const pay = STAFF.payrollTick(this.S, sync.delta);
-      news.push(`قبضت راتبك عن ${sync.delta} جولة: ${JOBS.moneyK(this.S.wage)} في الشهر${pay ? `، ودفعت ${JOBS.money(pay)} للجهاز الفني` : ''}، وميزانيتك بقت ${JOBS.money(this.S.budget)}.`);
-    }
-    // عرض من نادي أجنبي لما نتايجه تتحسن
-    if (this.S.league && this.S.clubId){
-      const pos = L.tableFor(this.S.league).findIndex(r => r.id === this.S.clubId) + 1;
-      const jo2 = JOBS.maybeOffer(this.S, pos);
-      if (jo2){
-        L.save(this.S);
-        news.push(`وصلك عرض من ${jo2.clubName} في ${jo2.country}. افتح عروض الأندية الأجنبية تسمع الشروط كلها.`);
-      }
-    }
     const cf = this.S.confed;
     if (cf && !cf.done){
       const adv3 = CONFED.autoAdvance(cf, CONFED.EGYPT);
@@ -448,6 +424,29 @@ export class Game {
     }
     news.push(...this.worldTick());
     const sync = CAREER.syncRounds(this.S);
+    try { BOARD.tick(this.S).forEach(l => news.push(l)); } catch(e){}
+    try { APPEALS.tick(this.S).forEach(l => news.push(l)); } catch(e){}
+    try {
+      if (!this.S.pendingMeeting){
+        const mm = BOARDMEETING.maybeMeeting(this.S);
+        if (mm){ this.S.pendingMeeting = mm; news.push('مجلس الإدارة طالب اجتماع قبل الماتش الجاي. افتح "اجتماع مجلس الإدارة" تسمع السبب والخيارات.'); }
+      }
+    } catch(e){}
+    // الراتب الشهري بيتقبض مع الجولات
+    if (sync.delta > 0 && this.S.wage && this.S.career && this.S.career.status === 'manager'){
+      this.S.budget = (this.S.budget || 0) + this.S.wage * sync.delta;
+      const pay = STAFF.payrollTick(this.S, sync.delta);
+      news.push(`قبضت راتبك عن ${sync.delta} جولة: ${JOBS.moneyK(this.S.wage)} في الشهر${pay ? `، ودفعت ${JOBS.money(pay)} للجهاز الفني` : ''}، وميزانيتك بقت ${JOBS.money(this.S.budget)}.`);
+    }
+    // عرض من نادي أجنبي لما نتايجه تتحسن
+    if (this.S.league && this.S.clubId){
+      const pos = L.tableFor(this.S.league).findIndex(r => r.id === this.S.clubId) + 1;
+      const jo2 = JOBS.maybeOffer(this.S, pos);
+      if (jo2){
+        L.save(this.S);
+        news.push(`وصلك عرض من ${jo2.clubName} في ${jo2.country}. افتح عروض الأندية الأجنبية تسمع الشروط كلها.`);
+      }
+    }
     if (sync.delta > 0){ try { CAREER.recoverRound(this.S, sync.delta); } catch(e){} }
     if (sync.healed.length) news.push(`رجع من الإصابة: ${sync.healed.join('، و')}.`);
     if (sync.expired.length) news.push(`العرض على ${sync.expired[0].playerName} انتهى من غير رد، والنادي سحب طلبه.`);
@@ -489,6 +488,14 @@ export class Game {
       }
     }
     news.push(...this.catchUpIntl());
+    // الرواتب بتتخصم بعد ما الجولات تتقفل، عشان تتحسب على الجولات اللي عدّت فعلاً
+    try {
+      const lateSync = CAREER.syncRounds(this.S);
+      if (lateSync.delta > 0){
+        SALARIES.tick(this.S, lateSync.delta).forEach(l => news.push(l));
+        L.save(this.S);
+      }
+    } catch(e){}
     try { this.syncDraws(); } catch(e){}
     try {
       const r = (this.S.league && this.S.league.round) || 0;
@@ -2648,7 +2655,13 @@ export class Game {
     SALARIES.ensure(this.S);
     body.innerHTML = '';
     const bill = SALARIES.billOf(this.S);
-    body.appendChild(el('p', 'card', `فاتورة الرواتب كل جولة: ${SALARIES.moneyK(bill.total)}. ميزانيتك: ${this.moneyText(this.S.budget || 0)}.`));
+    const cov = SALARIES.coverage(this.S);
+    body.appendChild(el('p', 'card', `فاتورة الرواتب كل جولة: ${SALARIES.moneyK(bill.total)}. ميزانيتك: ${this.moneyText(this.S.budget || 0)} — يعني تكفي ${cov.rounds} جولة لو مفيش دخل جديد.`));
+    const lastLog = (this.S.wageLog || []).slice(-1)[0];
+    const lastLine = lastLog
+      ? `آخر مرة اتخصمت الرواتب: ${SALARIES.moneyK(lastLog.bill)} عن ${lastLog.rounds} جولة، والميزانية اللي فاضلة ${this.moneyText(this.S.budget || 0)}.`
+      : 'الرواتب لسه ما اتخصمتش ولا مرة. أول جولة تتحسب هتتخصم لوحدها.';
+    body.appendChild(el('p', null, lastLine));
     const ul = el('ul', 'plain');
     bill.rows.slice(0, 10).forEach(r => ul.appendChild(el('li', null, `${r.name} — ${SALARIES.moneyK(r.wage)} في الجولة`)));
     body.appendChild(ul);
@@ -2666,10 +2679,22 @@ export class Game {
       card.appendChild(row);
       body.appendChild(card);
     }
+    const morale = this.S.morale || {};
+    const mNames = Object.keys(morale).filter(n => morale[n] !== 0);
+    const moraleUp = mNames.filter(n => morale[n] > 0);
+    const moraleDown = mNames.filter(n => morale[n] < 0);
+    if (moraleUp.length) body.appendChild(el('p', null, `معنويات عالية: ${moraleUp.map(n => `${n} (+${morale[n]})`).join('، و')}.`));
+    if (moraleDown.length) body.appendChild(el('p', null, `معنويات نازلة: ${moraleDown.map(n => `${n} (${morale[n]})`).join('، و')}.`));
+    const tl = this.S.transferList || [];
+    if (tl.length) body.appendChild(el('p', 'card', `قائمة البيع: ${tl.map(x => `${x.name} (${x.why || 'طلب الخروج'})`).join('، و')}.`));
     const bk = el('button', 'big secondary', 'رجوع للقائمة');
     bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
     body.appendChild(bk);
     this.show('wages', { focus: true });
+    if (lastLine) this.narr.say(lastLine);
+    if (moraleUp.length) this.narr.say(`معنويات عالية: ${moraleUp.join('، و')}.`);
+    if (moraleDown.length) this.narr.say(`معنويات نازلة: ${moraleDown.join('، و')}.`);
+    if (tl.length) this.narr.say(`قائمة البيع: ${tl.map(x => x.name).join('، و')}.`);
     SALARIES.billLines(this.S).forEach(l => this.narr.say(l));
     demands.forEach(d => this.narr.say(`${d.name} طالب ${SALARIES.moneyK(d.ask)} بدل ${SALARIES.moneyK(d.current)}.`));
   }
