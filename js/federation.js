@@ -185,6 +185,12 @@ export function judge(S, ctx = {}){
   return out;
 }
 
+// قرار انضباطي بعد كارت أحمر أو إيقاف لاعب
+export function disciplineDecision(playerName, matches, reason){
+  const why = reason || 'كارت أحمر';
+  return `قرار من لجنة الانضباط في الاتحاد: إيقاف ${playerName} ${matches} ماتش بسبب ${why}. القرار نهائي، ويحق للنادي الاستئناف في المواعيد الرسمية.`;
+}
+
 export function sanctionLines(S){
   ensure(S);
   const log = (S.egyptFed && S.egyptFed.log) || [];
