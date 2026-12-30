@@ -25,6 +25,7 @@ import * as ATM from './atmosphere.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT, refBias } from './refs.js';
 import * as SERVER from './server.js';
+import * as TV from './tv.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -150,6 +151,27 @@ export function installMatchUI(Game){
         sk.type = 'button'; sk.className = 'big secondary'; sk.textContent = 'اختصر المقدمة وابدأ';
         sk.addEventListener('click', () => { this._skipIntro = true; this._skipCountdown = true; });
         box.appendChild(sk);
+      }
+    } catch(e){}
+    // القناة الناقلة: البث بدأ، مين المعلق، ومين في الاستوديو
+    try {
+      TV.ensure(this.S);
+      const tvEdition = (this.S.league && this.S.league.round) ? this.S.league.round : 0;
+      this.tv = TV.pickFor(this.mode === 'league' ? 'league' : this.mode === 'cup' ? 'cup' : this.mode === 'intl' ? 'intl' : this.mode === 'world' ? 'world' : this.mode === 'cont' ? 'cont' : this.mode === 'confed' ? 'confed' : this.mode === 'host' ? 'host' : 'friendly', tvEdition);
+      this.tv.place = hc.stadium;
+      try {
+        const meClub = CLUB_BY_ID[this.S.clubId] || hc;
+        const opClub = CLUB_BY_ID[this.M.userSide === 0 ? awayId : homeId] || ac;
+        const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
+        this.tv.myRating = rate(meClub); this.tv.oppRating = rate(opClub);
+      } catch(e){}
+      if (!this._skipIntro){
+        for (const l of TV.broadcastLines(this.tv)){ if (this._skipIntro) break; await this.narr.say(l); }
+        if (!this._skipIntro) await this.narr.say(TV.predictionLine(this.tv));
+        if (!this.S.tv.noted){
+          this.S.tv.noted = true;
+          await this.narr.say(TV.disclaimerLine());
+        }
       }
     } catch(e){}
     // طقس الماتش: النفق، بنداء الفريق، وقرعة العملة
@@ -1128,6 +1150,7 @@ export function installMatchUI(Game){
       if (!m) return;
       this.overlay = true;
       await this.narr.say(STUDIO.introLine('half'));
+      try { if (this.tv) await this.narr.say(TV.halftimeLine(this.tv)); } catch(e){}
       for (const l of STUDIO.statsLines(m, m.userSide)) await this.narr.say(l);
       const q = STUDIO.halfQuestion(this.S);
       const body = $('#boardroom-body');
@@ -1167,6 +1190,7 @@ export function installMatchUI(Game){
       body.innerHTML = '';
       this.show('boardroom', { focus: true });
       await this.narr.say(STUDIO.introLine('full'));
+      try { if (this.tv) await this.narr.say(TV.fulltimeLine(this.tv)); } catch(e){}
       for (const l of STUDIO.statsLines(m, m.userSide)) await this.narr.say(l);
       const q = STUDIO.fullQuestion(this.S);
       const p = document.createElement('p'); p.className = 'card'; p.textContent = q.q;
