@@ -3242,6 +3242,7 @@ export class Game {
         this.narr.say(`خلصت. ${WORLD.nameOf(tie.home)} ${tie.hs} مقابل ${tie.as} ${WORLD.nameOf(tie.away)}.`);
         return;
       }
+      this.worldCompName = cfg.name;
       this.startMatch(tie.home, tie.away, userIsHome ? 0 : 1, 'world', tie);
       return;
     }
