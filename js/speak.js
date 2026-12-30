@@ -61,6 +61,7 @@ export class Narrator {
   stop(){
     this.queue = [];
     this.busy = false;
+    try { if (this.live) this.live.textContent = ''; } catch(e){}
     if (this.supported){ try { window.speechSynthesis.cancel(); } catch(e){} }
   }
 
@@ -69,9 +70,27 @@ export class Narrator {
     this.say(this.lastLines.slice(), { remember: false });
   }
 
+  // تقسيم السطور الطويلة: السطر الطويل بيتقسم لجمل قصيرة،
+  // عشان أول جملة تتسمع فورًا وماتستناش دقيقة كاملة.
+  _chunks(line){
+    const text = String(line || '').trim();
+    if (text.length <= 170) return [text];
+    const parts = text.split(/(?<=[.؟!،])\s+/);
+    const out = []; let buf = '';
+    for (const part of parts){
+      if (!part) continue;
+      if ((buf + ' ' + part).trim().length > 170 && buf){ out.push(buf.trim()); buf = part; }
+      else buf = (buf ? buf + ' ' : '') + part;
+    }
+    if (buf.trim()) out.push(buf.trim());
+    return out.length ? out : [text];
+  }
+
   say(lines, opts = {}){
     const list = Array.isArray(lines) ? lines : [lines];
-    const clean = list.filter(Boolean).map(s => String(s).trim()).filter(Boolean);
+    const flat = [];
+    for (const item of list){ if (item) for (const c of this._chunks(item)) if (c) flat.push(c); }
+    const clean = flat.map(s => String(s).trim()).filter(Boolean);
     if (!clean.length) return Promise.resolve();
     if (opts.remember !== false) this.lastLines = clean.slice(-3);
     return new Promise(resolve => {
@@ -97,7 +116,7 @@ export class Narrator {
     return new Promise(resolve => {
       if (this.mode === 'sr'){
         this.live.textContent = '';
-        const delay = Math.max(900, line.length * 62);
+        const delay = Math.max(700, Math.min(9000, line.length * 58));
         setTimeout(() => { this.live.textContent = line; }, 60);
         setTimeout(resolve, delay);
         return;
