@@ -15,7 +15,11 @@ export const COMPS = [
   { id: 'arab', name: 'كأس العرب للأندية', level: 'عربي', teams: 8, roundMs: 35 * 60 * 1000, gapMs: 110 * 1000, offsetMs: 30 * 60 * 1000,
     pool: ['ahly', 'zamalek', 'pyrams', 'masry', 'smaly', 'enpp', 'hilal', 'tragy'] },
   { id: 'worldclub', name: 'كأس العالم للأندية', level: 'عالمي', teams: 8, roundMs: 40 * 60 * 1000, gapMs: 2 * 60 * 1000, offsetMs: 8 * 60 * 1000,
-    pool: ['real', 'barca', 'city', 'liverpool', 'bayern', 'psg', 'inter', 'flamengo', 'boca', 'river', 'urawa', 'galatasaray'] }
+    pool: ['real', 'barca', 'city', 'liverpool', 'bayern', 'psg', 'inter', 'flamengo', 'boca', 'river', 'urawa', 'galatasaray'] },
+  { id: 'super', name: 'كأس السوبر المصري', level: 'محلي', teams: 4, roundMs: 15 * 60 * 1000, gapMs: 4 * 60 * 1000, offsetMs: 6 * 60 * 1000,
+    pool: ['ahly', 'zamalek', 'pyrams', 'masry', 'smaly', 'enpp'] },
+  { id: 'africa', name: 'كأس الأندية الأفريقية', level: 'قاري', teams: 8, roundMs: 30 * 60 * 1000, gapMs: 6 * 60 * 1000, offsetMs: 14 * 60 * 1000,
+    pool: ['ahly', 'zamalek', 'pyrams', 'masry', 'tragy', 'mazembe', 'hilal', 'smaly'] }
 ];
 
 const STAGE_NAMES = {
