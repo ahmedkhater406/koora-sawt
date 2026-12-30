@@ -27,6 +27,8 @@ import * as WORLD from './world.js';
 import * as DRAWS from './draws.js';
 import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
 import * as STORIES from './stories.js';
+import * as SEASON from './season.js';
+import * as PLAYERS from './players.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -83,6 +85,8 @@ export class Game {
     const bdr = $('#btn-draw'); if (bdr) bdr.addEventListener('click', () => this.sayDraws());
     const bst = $('#btn-story'); if (bst) bst.addEventListener('click', () => this.sayStory());
     const brr = $('#btn-round'); if (brr) brr.addEventListener('click', () => this.sayRoundResults());
+    const bcs = $('#btn-club-story'); if (bcs) bcs.addEventListener('click', () => this.sayClubStory());
+    const bpf = $('#btn-profiles'); if (bpf) bpf.addEventListener('click', () => this.saySquadProfiles());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -780,11 +784,13 @@ export class Game {
       this._lastSyncAt = now();
       setTimeout(() => this.syncServer(), 0);
     }
+    try { SEASON.ensure(this.S); SEASON.applyWorld(this.S); } catch(e){}
     const homeNews = this.catchUpTournaments();
     setTimeout(() => { try { this.speakNewDraw(); } catch(e){} }, 0);
     const c = CLUB_BY_ID[this.S.clubId];
     const line = c ? `فريقك: ${c.name} (${c.nick}). ملعبك: ${c.stadium}.` : 'لسه مختارتش فريق.';
-    $('#home-club-line').textContent = `${line} — ${VERSION_LINE}`;
+    const seasonTag = (() => { try { SEASON.ensure(this.S); return ` — الموسم ${this.S.seasonNo}، ${SEASON.divLabel(this.S.division)}`; } catch(e){ return ''; } })();
+    $('#home-club-line').textContent = `${line}${seasonTag} — ${VERSION_LINE}`;
     const rb = $('#btn-resume');
     if (rb){
       const has = !!(this.S.match && this.S.match.state);
@@ -958,7 +964,7 @@ export class Game {
     body.innerHTML = '';
     const isCup = this.kind === 'cup';
     // البطولات بتلف لوحدها: أول ما واحدة تخلص، اللي بعدها بتبدأ على طول
-    let cupNews = null, seasonNews = null;
+    let cupNews = null, seasonNews = null, seasonEndLines = [];
     // خلص وقت البطولة؟ تتقفل بنتيجتها، واللي بعدها يبدأ
     const tNow = now();
     if (isCup){
@@ -995,6 +1001,12 @@ export class Game {
           lg.settled = true;
           if (!this.S.seasons) this.S.seasons = [];
           this.S.seasons.push({ season: this.S.seasons.length + 1, pos, pts: mine ? mine.pts : 0, champion: t[0].name, met });
+          // نهاية الموسم الحقيقية: صعود وهبوط وتأهل وتاريخ ولاعيبة بتكبر
+          try {
+            const endLines = SEASON.endSeason(this.S, this.S.clubId);
+            endLines.forEach(l => this.narr.say(l));
+            seasonEndLines = endLines;
+          } catch(e){}
         }
         seasonNews = { champion: t[0].name, pos, mine, obj, met, size: t.length, name: lg.name || 'الدوري' };
         if (pos === 1){
@@ -1019,8 +1031,10 @@ export class Game {
             }
           }
         }
-        this.S.league = L.newLeague(this.S.clubId, L.nextLeagueEdition(lg));
+        try { SEASON.startSeason(this.S, this.S.clubId); }
+        catch(e){ this.S.league = L.newLeague(this.S.clubId, L.nextLeagueEdition(lg)); }
         L.save(this.S);
+        this.narr.say(`موسم جديد بدأ: الموسم ${this.S.seasonNo}، ${SEASON.divLabel(this.S.division)}، ${this.S.league.name}.`);
       }
     }
 
@@ -2468,6 +2482,26 @@ export class Game {
   }
 
   // نتايج الجولة: لوحة نتايج زي برامج النتايج
+  saySquadProfiles(){
+    try {
+      PLAYERS.ensureSquad(this.S);
+      const lines = PLAYERS.squadFormLines(this.S, 3);
+      lines.forEach(l => this.narr.say(l));
+      const squad = (this.S.squad || []).slice().sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 6);
+      for (const p of squad){
+        const roleAr = p.role === 'GK' ? 'حارس' : p.role === 'DEF' ? 'مدافع' : p.role === 'MID' ? 'وسط' : 'مهاجم';
+        const f = PLAYERS.formAvg(p);
+        this.narr.say(`${p.name}: ${roleAr}، ${p.age} سنة، تقييمه ${p.rating}، ${f === null ? 'مفيش فورم لسه' : 'فورم ' + f}، لعب ${p.apps || 0} ماتش وسجل ${p.goals || 0} هدف، ولياقته ${p.fitness}%.`);
+      }
+    } catch(e){ this.narr.say('مفيش ملفات لاعيبة لسه.'); }
+  }
+
+  sayClubStory(){
+    let lines = [];
+    try { lines = SEASON.storyLines(this.S); } catch(e){ lines = ['مفيش تاريخ لسه.']; }
+    lines.forEach(l => this.narr.say(l));
+  }
+
   sayRoundResults(){
     const S = this.S;
     const out = [];
