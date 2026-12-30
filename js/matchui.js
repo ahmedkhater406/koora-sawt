@@ -796,6 +796,12 @@ export function installMatchUI(Game){
       rec.club = myClub;
       bannedNow.push(r.player);
     }
+    try {
+      for (const nm of bannedNow){
+        const rec = (this.S.discipline || {})[nm] || {};
+        await this.narr.say(FED.disciplineDecision(nm, Math.max(1, rec.ban || 1), rec.ban > 1 ? 'تكرار الكروت' : 'كارت أحمر'));
+      }
+    } catch(e){}
     if (this.S.clubId && Math.random() < (0.18 + (STAFF.injuryChanceMod ? STAFF.injuryChanceMod(this.S) : 0))){
       const outAlready = CAREER.injuredNames(this.S);
       const pool = meSide.xi.filter(p => !outAlready.includes(p.name));
