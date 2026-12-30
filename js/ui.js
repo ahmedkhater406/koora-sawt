@@ -29,6 +29,7 @@ import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
 import * as STORIES from './stories.js';
 import * as SEASON from './season.js';
 import * as PLAYERS from './players.js';
+import * as FEDCASE from './fedcase.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -87,6 +88,7 @@ export class Game {
     const brr = $('#btn-round'); if (brr) brr.addEventListener('click', () => this.sayRoundResults());
     const bcs = $('#btn-club-story'); if (bcs) bcs.addEventListener('click', () => this.sayClubStory());
     const bpf = $('#btn-profiles'); if (bpf) bpf.addEventListener('click', () => this.saySquadProfiles());
+    const bfc = $('#btn-fedcase'); if (bfc) bfc.addEventListener('click', () => this.renderFedCase());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -500,6 +502,7 @@ export class Game {
         L.save(this.S);
       }
     } catch(e){}
+    try { FEDCASE.tick(this.S).forEach(l => news.push(l)); } catch(e){}
     try { this.syncDraws(); } catch(e){}
     try {
       const r = (this.S.league && this.S.league.round) || 0;
@@ -2482,6 +2485,28 @@ export class Game {
   }
 
   // نتايج الجولة: لوحة نتايج زي برامج النتايج
+  // الشكاوى والطلبات مع الاتحاد
+  renderFedCase(){
+    const body = $('#fedcase-body');
+    if (!body) return;
+    FEDCASE.ensure(this.S);
+    body.innerHTML = '';
+    const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); body.appendChild(b); return b; };
+    const say = (lines) => { lines.forEach(l => this.narr.say(l)); L.save(this.S); this.renderFedCase(); };
+    body.appendChild(el('p', 'card', 'الشكاوى والطلبات: الاتحاد بيسمعك، وبيفحص، وبيقرر — وممكن القرار يطلع معاك أو ضدك.'));
+    FEDCASE.relationLines(this.S).forEach(l => { body.appendChild(el('p', null, l)); this.narr.say(l); });
+    FEDCASE.caseLines(this.S).forEach(l => { body.appendChild(el('p', null, l)); this.narr.say(l); });
+    mk('قدّم شكوى على الحكم (تحيّز للخصم)', () => { const r = FEDCASE.fileComplaint(this.S, {}); say(r.lines); });
+    mk('اطلب دعم مالي', () => { say(FEDCASE.request(this.S, 'money')); }, 'secondary');
+    mk('اطلب إعادة الماتش', () => { say(FEDCASE.request(this.S, 'replay')); }, 'secondary');
+    mk('اطلب مراجعة إيقاف لاعب', () => { say(FEDCASE.request(this.S, 'banReview')); }, 'secondary');
+    mk('اطلب معاقبة الحكم', () => { say(FEDCASE.request(this.S, 'refSanction')); }, 'secondary');
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('fedcase', { focus: true });
+  }
+
   saySquadProfiles(){
     try {
       PLAYERS.ensureSquad(this.S);
