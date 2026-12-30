@@ -19,6 +19,7 @@ import * as STUDIO from './studio.js';
 import * as WORLD from './world.js';
 import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
 import * as RITUAL from './ritual.js';
+import * as PLAYERS from './players.js';
 import * as ATM from './atmosphere.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
@@ -258,6 +259,7 @@ export function installMatchUI(Game){
         if (p.role === 'ATT') r += (sb.att || 0) * 1.5;
         else if (p.role !== 'MID') r += (sb.def || 0) * 1.5;
       }
+      try { r += PLAYERS.formModifier(p) + PLAYERS.fitnessModifier(p); } catch(e){}
       if (this.S.restFlag) r += 1;                                 // لاعبين مرتاحين
       if (this.S.matchEffect === 'closed') r -= 2;                 // من غير جمهور
       if (this.S.matchEffect === 'pressure') r -= 1.5;             // اللاعيبة تحت ضغط المجلس
@@ -770,6 +772,8 @@ export function installMatchUI(Game){
         try { this.sound.crowdSwell(0.5, 4); } catch(e){}
       }
     } catch(e){}
+    // ملف اللاعب: فورم وماتشات وأهداف ولياقة
+    try { PLAYERS.recordMatch(this.S, m.sides[m.userSide]); L.save(this.S); } catch(e){}
     // هدافين الموسم
     if (!this.S.scorers) this.S.scorers = {};
     for (const s of m.sides){
