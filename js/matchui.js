@@ -20,9 +20,10 @@ import * as WORLD from './world.js';
 import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
 import * as RITUAL from './ritual.js';
 import * as PLAYERS from './players.js';
+import * as FEDCASE from './fedcase.js';
 import * as ATM from './atmosphere.js';
 import { now } from './clock.js';
-import { refFor, REF_STYLE_TEXT } from './refs.js';
+import { refFor, REF_STYLE_TEXT, refBias } from './refs.js';
 import * as SERVER from './server.js';
 
 const $ = s => document.querySelector(s);
@@ -121,8 +122,20 @@ export function installMatchUI(Game){
       : this.mode === 'cup' && this.S.cup ? this.S.cup.name
       : this.mode === 'intl' && this.S.intl ? this.S.intl.name
       : 'الماتش الودي';
-    const ref = refFor(compKey);
+    let ref = refFor(compKey);
+    try {
+      const sus = this.S.refSuspended;
+      if (sus && sus.name === ref.name && (sus.until || 0) > Date.now()){
+        // الحكم الموقوف ما بيديرش ماتشاتك لحد ما الإيقاف يخلص
+        for (let i = 0; i < 12; i++){
+          const cand = refFor(compKey + ':' + i);
+          if (cand.name !== sus.name){ ref = cand; break; }
+        }
+        await this.narr.say(`الحكم ${sus.name} موقوف بقرار الاتحاد، فمش هيدير الماتش النهاردة. الحكم النهاردة ${ref.name}.`);
+      }
+    } catch(e){}
     this.referee = ref;
+    try { this.M.refBias = refBias(ref.name); } catch(e){ this.M.refBias = 0; }
     await this.narr.say(C.referee(ref.name, REF_STYLE_TEXT[ref.style] || 'متوازن', ref.note, compName));
     await this.narr.say(C.buildUp(hc.stadium));
     this.sound.crowdSwell(0.3, 2.5);
@@ -620,6 +633,15 @@ export function installMatchUI(Game){
     } else {
       line = 'خرجت من الماتش الودي. الودي مش بيتحسب في أي بطولة.';
     }
+    try {
+      const meS = m.sides[me], opS = m.sides[1 - me];
+      FEDCASE.noteMatch(this.S, {
+        refName: this.referee ? this.referee.name : 'الحكم',
+        mineCards: (meS.yellows || []).length + (meS.reds || []).length,
+        theirCards: (opS.yellows || []).length + (opS.reds || []).length,
+        score: [sh, sa], id: 'm-' + Date.now()
+      });
+    } catch(e){}
     this.S.match = null; L.save(this.S);
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
     this.M = null;
@@ -774,6 +796,15 @@ export function installMatchUI(Game){
     } catch(e){}
     // ملف اللاعب: فورم وماتشات وأهداف ولياقة
     try { PLAYERS.recordMatch(this.S, m.sides[m.userSide]); L.save(this.S); } catch(e){}
+    try {
+      const meS = m.sides[m.userSide], opS = m.sides[1 - m.userSide];
+      FEDCASE.noteMatch(this.S, {
+        refName: this.referee ? this.referee.name : (this.M.referee && this.M.referee.name) || 'الحكم',
+        mineCards: (meS.yellows || []).length + (meS.reds || []).length,
+        theirCards: (opS.yellows || []).length + (opS.reds || []).length,
+        score: [sh, sa], id: 'm-' + Date.now()
+      });
+    } catch(e){}
     // هدافين الموسم
     if (!this.S.scorers) this.S.scorers = {};
     for (const s of m.sides){
