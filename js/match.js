@@ -576,7 +576,8 @@ export class Match {
     beats.push({ sound: 'tackleHard' });
     beats.push({ line: C.foul(this.nm(defender), this.nm(attacker)), sound: 'whistle' });
     const cardRoll = rnd();
-    if (cardRoll < 0.16){
+    const biasMul = 1 + (Number(this.refBias) || 0);
+    if (cardRoll < 0.16 * biasMul){
       this.sides[me].yellows.push({ minute: this.minute, player: defender.name });
       this._log(`${this.minute}′ كارت أصفر: ${defender.name}`);
       beats.push({ line: C.yellow(this.nm(defender)), sound: 'card' });
@@ -703,7 +704,7 @@ export class Match {
     this.captainId = id;
     this.captain = Object.assign({ id }, plans[id]);
     const beats = [{ who: 'captain', line: C.captainLine(id), sound: 'turnCue' }];
-    if (id === 'cap-time' && rnd() < 0.35){
+    if (id === 'cap-time' && rnd() < 0.35 * (1 + (Number(this.refBias) || 0))){
       const me = this.userSide;
       const cap = this._captain();
       if (cap){
