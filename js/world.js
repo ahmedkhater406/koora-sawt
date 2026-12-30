@@ -3,26 +3,29 @@
 // حتى لو اللاعب ما لعبش، فمفيش حاجة بتستنى حد ومفيش حاجة بتعلّق اللعبة.
 import { CLUBS } from './clubs-real.js';
 import { FOREIGN_CLUBS } from './clubs-foreign.js';
+import { DIV2_CLUBS } from './clubs-div2.js';
 import { koDrawLines } from './draws.js';
 
-const ALL = new Map([...CLUBS, ...FOREIGN_CLUBS].map(c => [c.id, c]));
+const ALL = new Map([...CLUBS, ...DIV2_CLUBS, ...FOREIGN_CLUBS].map(c => [c.id, c]));
 
 export const COMPS = [
-  { id: 'cities', name: 'كأس المدن المصرية', level: 'محلي', teams: 8, roundMs: 20 * 60 * 1000, gapMs: 90 * 1000, offsetMs: 12 * 60 * 1000,
-    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi', 'smouha', 'ceramica', 'future', 'elgouna', 'nbank', 'moqawloon'] },
-  { id: 'north', name: 'كأس شمال أفريقيا', level: 'إقليمي', teams: 4, roundMs: 25 * 60 * 1000, gapMs: 100 * 1000, offsetMs: 20 * 60 * 1000,
-    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'tragy'] },
-  { id: 'arab', name: 'كأس العرب للأندية', level: 'عربي', teams: 8, roundMs: 35 * 60 * 1000, gapMs: 110 * 1000, offsetMs: 30 * 60 * 1000,
-    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi', 'hilal', 'tragy'] },
-  { id: 'worldclub', name: 'كأس العالم للأندية', level: 'عالمي', teams: 8, roundMs: 40 * 60 * 1000, gapMs: 2 * 60 * 1000, offsetMs: 8 * 60 * 1000,
-    pool: ['real', 'barca', 'city', 'liverpool', 'bayern', 'psg', 'inter', 'flamengo', 'boca', 'river', 'urawa', 'galatasaray'] },
+  { id: 'cities', name: 'كأس المدن المصرية', level: 'محلي', teams: 16, roundMs: 20 * 60 * 1000, gapMs: 90 * 1000, offsetMs: 12 * 60 * 1000,
+    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi', 'smouha', 'ceramica', 'future', 'elgouna', 'nbank', 'moqawloon', 'horriya', 'nosour', 'sharq', 'gharbia'] },
+  { id: 'north', name: 'كأس شمال أفريقيا', level: 'إقليمي', teams: 8, roundMs: 25 * 60 * 1000, gapMs: 100 * 1000, offsetMs: 20 * 60 * 1000,
+    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'tragy', 'raja', 'wydad'] },
+  { id: 'arab', name: 'كأس العرب للأندية', level: 'عربي', teams: 16, roundMs: 35 * 60 * 1000, gapMs: 110 * 1000, offsetMs: 30 * 60 * 1000,
+    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi', 'hilal', 'alnassr', 'alittihad', 'tragy', 'wydad', 'raja', 'setif', 'sahel', 'sadd', 'kuwait'] },
+  { id: 'worldclub', name: 'كأس العالم للأندية', level: 'عالمي', teams: 32, roundMs: 45 * 60 * 1000, gapMs: 3 * 60 * 1000, offsetMs: 8 * 60 * 1000,
+    pool: ['real', 'barca', 'city', 'liverpool', 'bayern', 'psg', 'inter', 'ajax', 'flamengo', 'boca', 'river', 'hilal', 'tragy', 'mazembe', 'urawa', 'galatasaray',
+           'dortmund', 'atletico', 'juventus', 'napoli', 'benfica', 'porto', 'sporting', 'fenerbahce', 'shakhtar', 'celtic', 'alnassr', 'alittihad', 'sadd', 'sundowns', 'wydad', 'raja'] },
   { id: 'super', name: 'كأس السوبر المصري', level: 'محلي', teams: 4, roundMs: 15 * 60 * 1000, gapMs: 4 * 60 * 1000, offsetMs: 6 * 60 * 1000,
     pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi'] },
-  { id: 'africa', name: 'كأس الأندية الأفريقية', level: 'قاري', teams: 8, roundMs: 30 * 60 * 1000, gapMs: 6 * 60 * 1000, offsetMs: 14 * 60 * 1000,
-    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'tragy', 'mazembe', 'hilal', 'ismaily'] }
+  { id: 'africa', name: 'كأس الأندية الأفريقية', level: 'قاري', teams: 16, roundMs: 30 * 60 * 1000, gapMs: 6 * 60 * 1000, offsetMs: 14 * 60 * 1000,
+    pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi', 'tragy', 'mazembe', 'sundowns', 'wydad', 'raja', 'setif', 'simba', 'asec', 'vita', 'gor'] }
 ];
 
 const STAGE_NAMES = {
+  32: ['دور الـ32', 'دور الـ16', 'ربع النهائي', 'نصف النهائي', 'النهائي'],
   16: ['دور الـ16', 'ربع النهائي', 'نصف النهائي', 'النهائي'],
   8: ['ربع النهائي', 'نصف النهائي', 'النهائي'],
   4: ['نصف النهائي', 'النهائي'],
