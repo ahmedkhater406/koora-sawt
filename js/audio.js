@@ -197,6 +197,39 @@ export class Sound {
     this._tone({ freq: 95, slideTo: 42, dur: 0.22, gain: 0.35 });
   }
 
+  // نقرة قصيرة للعد التنازلي
+  tick(){
+    try {
+      const c = this.ctx; if (!c) return;
+      const t0 = c.currentTime;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'square'; o.frequency.value = 1200;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      o.connect(g); g.connect(this.sfx || this.master || c.destination);
+      o.start(t0); o.stop(t0 + 0.12);
+    } catch(e){}
+  }
+
+  // جرس الملعب: نغمتين قصيرين قبل ماتش الكأس
+  bell(){
+    try {
+      const c = this.ctx; if (!c) return;
+      const now = c.currentTime;
+      [880, 1320].forEach((f, i) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'triangle'; o.frequency.value = f;
+        const t0 = now + i * 0.28;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+        o.connect(g); g.connect(this.sfx || this.master || c.destination);
+        o.start(t0); o.stop(t0 + 0.6);
+      });
+    } catch(e){}
+  }
+
   whistle(long = false){
     const dur = long ? 1.0 : 0.3;
     const base = 2320;
