@@ -858,6 +858,17 @@ export function installMatchUI(Game){
       : (drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.'));
     await this.narr.say(`خلص الماتش. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. ${extra}`);
     await this.narr.say(`التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}. الركنيات: ${m.stats.corners[0]} مقابل ${m.stats.corners[1]}.`);
+    // ملخص الأهداف بالدقيقة: زي ما بيتقال في برامج النتايج
+    try {
+      const all = [];
+      m.sides.forEach((side) => (side.goals || []).forEach(g => all.push({ minute: g.minute, scorer: g.scorer, club: side.club.short })));
+      all.sort((a, b) => a.minute - b.minute);
+      if (all.length) await this.narr.say(`أهداف الماتش بالدقيقة: ${all.map(g => `دقيقة ${g.minute}، ${g.scorer} لـ${g.club}`).join('، و')}.`);
+      else await this.narr.say('ماتش من غير أهداف. الدفاعين كانوا أفضل من الهجوم.');
+      const yc = m.sides.reduce((n, side) => n + (side.yellows || []).length, 0);
+      const rc = m.sides.reduce((n, side) => n + (side.reds || []).length, 0);
+      if (yc || rc) await this.narr.say(`الكروت في الماتش: ${yc} أصفر${rc ? ` و${rc} أحمر` : ''}.`);
+    } catch(e){}
     try { if (iWon) await this.narr.say(ATM.chantLine(this.S.clubId, 'win')); } catch(e){}
     // حفل الكاس بعد النهائي
     if (this.mode === 'cup' && this.fixture && this.fixture.stage === 'النهائي'){
