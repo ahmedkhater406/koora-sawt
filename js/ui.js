@@ -82,6 +82,7 @@ export class Game {
     const bms = $('#btn-missed'); if (bms) bms.addEventListener('click', () => this.sayMissedResults());
     const bdr = $('#btn-draw'); if (bdr) bdr.addEventListener('click', () => this.sayDraws());
     const bst = $('#btn-story'); if (bst) bst.addEventListener('click', () => this.sayStory());
+    const brr = $('#btn-round'); if (brr) brr.addEventListener('click', () => this.sayRoundResults());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -2457,6 +2458,52 @@ export class Game {
       }
     } catch(e){}
     try { L.save(S); } catch(e){}
+  }
+
+  // نتايج الجولة: لوحة نتايج زي برامج النتايج
+  sayRoundResults(){
+    const S = this.S;
+    const out = [];
+    try {
+      const lg = S.league;
+      if (lg && lg.round <= lg.totalRounds){
+        // آخر جولة فيها نتايج: الجولة الحالية لو اتلعبت، وإلا اللي قبلها
+        let showRound = lg.round;
+        let fx = L.roundFixtures(lg, showRound).filter(f => f.hs !== null && f.hs !== undefined);
+        for (let r = Math.min(lg.round, lg.totalRounds); r >= 1 && !fx.length; r--){
+          const cand = L.roundFixtures(lg, r).filter(f => f.hs !== null && f.hs !== undefined);
+          if (cand.length){ showRound = r; fx = cand; }
+        }
+        if (fx.length){
+          out.push(`نتايج الجولة ${showRound} من ${lg.name || 'الدوري'}:`);
+          fx.forEach(f => {
+            const home = CLUB_BY_ID[f.home], away = CLUB_BY_ID[f.away];
+            const mine = f.home === S.clubId || f.away === S.clubId;
+            out.push(`${home ? home.short : f.home} ${f.hs} مقابل ${f.as} ${away ? away.short : f.away}${mine ? ' — ماتشك إنت' : ''}.`);
+          });
+          const left = L.roundFixtures(lg, showRound).filter(f => f.hs === null || f.hs === undefined).length;
+          if (left) out.push(`وفاضل ${left} ماتش في الجولة ما اتلعبوش.`);
+        } else {
+          out.push(`الجولة ${lg.round} من الدوري لسه ما بدأتش.`);
+        }
+      }
+    } catch(e){}
+    try {
+      const comps = S.world && S.world.comps ? S.world.comps : {};
+      for (const id of Object.keys(comps)){
+        const c = comps[id];
+        if (!c || c.done || !c.ties) continue;
+        const done = c.ties.filter(t => t.winner);
+        if (!done.length) continue;
+        out.push(`${c.name} — ${WORLD.stageLabel(c)}:`);
+        done.forEach(t => {
+          const mine = t.home === S.clubId || t.away === S.clubId;
+          out.push(`${WORLD.shortOf(t.home)} ${t.hs} مقابل ${t.as} ${WORLD.shortOf(t.away)}${mine ? ' — ماتشك إنت' : ''}.`);
+        });
+      }
+    } catch(e){}
+    if (!out.length){ this.narr.say('لسه مفيش نتايج في الجولة الحالية. العب ماتش أو استنى الجولة تتقفل.'); return; }
+    out.forEach(l => this.narr.say(l));
   }
 
   sayStory(){
