@@ -89,6 +89,8 @@ export class Game {
     const bcs = $('#btn-club-story'); if (bcs) bcs.addEventListener('click', () => this.sayClubStory());
     const bpf = $('#btn-profiles'); if (bpf) bpf.addEventListener('click', () => this.saySquadProfiles());
     const bfc = $('#btn-fedcase'); if (bfc) bfc.addEventListener('click', () => this.renderFedCase());
+    const bod = $('#btn-odds'); if (bod) bod.addEventListener('click', () => this.sayTitleOdds());
+    const bop = $('#btn-opp'); if (bop) bop.addEventListener('click', () => this.sayNextOpponent());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -2486,6 +2488,53 @@ export class Game {
 
   // نتايج الجولة: لوحة نتايج زي برامج النتايج
   // الشكاوى والطلبات مع الاتحاد
+  // حظوظك في اللقب
+  sayTitleOdds(){
+    try {
+      const lg = this.S.league;
+      if (!lg) { this.narr.say('مفيش دوري شغال دلوقتي.'); return; }
+      const t = L.tableFor(lg);
+      const myIdx = t.findIndex(r => r.id === this.S.clubId);
+      if (myIdx < 0) { this.narr.say('فريقك مش في جدول الدوري.'); return; }
+      const me = t[myIdx], top = t[0];
+      const played = Math.max(1, lg.round - 1);
+      const left = Math.max(0, lg.totalRounds - (lg.round - 1));
+      const gap = top.pts - me.pts;
+      let odds = 5;
+      if (myIdx === 0) odds = 60;
+      else if (gap <= 3) odds = 35;
+      else if (gap <= 6) odds = 18;
+      else if (gap <= 10) odds = 8;
+      else odds = 3;
+      odds = Math.max(1, Math.min(90, Math.round(odds + (left / Math.max(1, lg.totalRounds)) * 20)));
+      const word = odds >= 50 ? 'إنت المرشح الأول' : odds >= 25 ? 'فيه فرصة حقيقية' : odds >= 10 ? 'الفرصة بعيدة بس موجودة' : 'محتاج معجزة';
+      this.narr.say(`حظوظك في لقب ${lg.name || 'الدوري'}: ${odds}%. ${word}.`);
+      this.narr.say(`إنت في المركز ${myIdx + 1} بـ${me.pts} نقطة، والبطل الحالي ${top.name} بـ${top.pts}، وفاضل ${left} جولة.`);
+    } catch(e){ this.narr.say('مش قادر أحسب الحظوظ دلوقتي.'); }
+  }
+
+  // تقرير الخصم الجاي
+  sayNextOpponent(){
+    try {
+      const items = this.weekItems().filter(x => x.kind === 'league' || x.kind === 'cup');
+      const lg = this.S.league;
+      const fx = lg && lg.round <= lg.totalRounds ? L.userFixture(lg, this.S.clubId) : null;
+      const oppId = fx ? (fx.home === this.S.clubId ? fx.away : fx.home) : null;
+      if (!oppId){ this.narr.say('مفيش خصم معروف في الجولة الجاية.'); return; }
+      const opp = CLUB_BY_ID[oppId];
+      const t = L.tableFor(lg);
+      const oppPos = t.findIndex(r => r.id === oppId) + 1;
+      const form = L.formFor(lg, oppId, 5);
+      this.narr.say(`تقرير الخصم: ${opp.name} (${opp.nick})، ${opp.coach}.`);
+      this.narr.say(`قوته: هجوم ${opp.att}، وسط ${opp.mid}، دفاع ${opp.def}. أسلوبه: ${STYLE_TEXT[styleOf(oppId)] ? STYLE_TEXT[styleOf(oppId)].name : 'متوازن'}.`);
+      if (oppPos) this.narr.say(`هو في المركز ${oppPos} في الدوري${form.length ? `، وآخر ${form.length} ماتشات: ${L.formText(form)}` : ''}.`);
+      const mine = CLUB_BY_ID[this.S.clubId];
+      let starName = 'أقوى لاعب عنده';
+      try { const sq = squadFor(oppId) || []; const best = sq.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0))[0]; if (best) starName = best.name; } catch(e){}
+      if (mine) this.narr.say(`إنت أقوى منه في ${mine.att > opp.att ? 'الهجوم' : mine.mid > opp.mid ? 'الوسط' : 'الدفاع'}، وخد بالك من ${starName}.`);
+    } catch(e){ this.narr.say('مش قادر أطلع تقرير الخصم.'); }
+  }
+
   renderFedCase(){
     const body = $('#fedcase-body');
     if (!body) return;
