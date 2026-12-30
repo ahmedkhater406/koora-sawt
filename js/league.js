@@ -239,10 +239,12 @@ function editionField(ed, clubId){
   return ids;
 }
 
-export function newLeague(clubId, editionId){
+export function newLeague(clubId, editionId, clubIds){
   const eds = LEAGUE_EDITIONS;
   const ed = eds.find(e => e.id === editionId) || eds[0];
-  const ids = editionField(ed, clubId);
+  let ids;
+  if (Array.isArray(clubIds) && clubIds.length >= 4 && clubIds.includes(clubId)) ids = clubIds.slice();
+  else ids = editionField(ed, clubId);
   const first = roundRobin(ids);
   const second = first.map(rd => rd.map(m => ({ home: m.away, away: m.home })));
   const fixtures = [];
