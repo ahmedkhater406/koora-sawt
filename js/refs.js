@@ -31,3 +31,10 @@ export function refFor(key){
   for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return REFS[Math.abs(h) % REFS.length];
 }
+
+// ميل الحكم: رقم ثابت لكل حكم من -0.6 لـ+0.6. الموجب معناه بيقسى على فريقك، والسالب معناه بيسامحه.
+export function refBias(name){
+  let h = 0;
+  for (let i = 0; i < String(name).length; i++) h = (h * 31 + String(name).charCodeAt(i)) % 100000;
+  return Math.round(((h % 121) / 100 - 0.6) * 10) / 10;
+}
