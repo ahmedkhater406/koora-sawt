@@ -26,6 +26,7 @@ import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT, refBias } from './refs.js';
 import * as SERVER from './server.js';
 import * as TV from './tv.js';
+import * as WX from './weather.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -108,12 +109,45 @@ export function installMatchUI(Game){
     } catch(e){}
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
+    // أول حاجة: نوقف أي كلام قديم من الشاشة اللي قبل الماتش، عشان البث يتسمع فورًا
+    try { this.narr.stop(); this.narr.warmup(); } catch(e){}
+    // البث أول حاجة: القناة والمعلق، قبل أي حاجة تانية
+    try {
+      TV.ensure(this.S);
+      const tvEdition = (this.S.league && this.S.league.round) ? this.S.league.round : 0;
+      const tvKey = this.mode === 'league' ? 'league' : this.mode === 'cup' ? 'cup' : this.mode === 'intl' ? 'intl'
+        : this.mode === 'world' ? 'world' : this.mode === 'cont' ? 'cont' : this.mode === 'confed' ? 'confed'
+        : this.mode === 'host' ? 'host' : this.mode === 'super' ? 'super' : 'league';
+      this.tv = TV.pickFor(tvKey, tvEdition);
+      this.tv.place = hc.stadium;
+      try {
+        const meClub = CLUB_BY_ID[this.S.clubId] || hc;
+        const opClub = CLUB_BY_ID[this.M.userSide === 0 ? awayId : homeId] || ac;
+        const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
+        this.tv.myRating = rate(meClub); this.tv.oppRating = rate(opClub);
+        this.tv.isHome = this.M.userSide === 0;
+        this.tv.weather = this.M.weather || null;
+      } catch(e){}
+      try { this.updateScoreline(); } catch(e){}
+      await this.narr.say(TV.openingLines(this.tv));
+      try { if (this.M && this.M.weather) await this.narr.say(WX.line(this.M.weather)); } catch(e){}
+    } catch(e){}
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
     // الملعب: لو الماتش بره أرضك (أو بره مصر) بنقولها صريح
     const iAmAway = userSide === 1;
     const myTeam = CLUB_BY_ID[this.S.clubId] || hc;
     const abroad = iAmAway && hc.city && myTeam && hc.city !== myTeam.city;
     await this.narr.say(C.venue(hc.stadium, hc.city, iAmAway, abroad));
+    // لوحة التوقعات: محللين بيتوقعوا النتيجة قبل الصافرة
+    try {
+      if (!this._skipIntro && this.tv){
+        for (const l of TV.detailLines(this.tv)){ if (this._skipIntro) break; await this.narr.say(l); }
+        for (const l of TV.predictionLines(this.tv)){ if (this._skipIntro) break; await this.narr.say(l); }
+        const hint = WX.punditHint(this.tv.weather);
+        if (hint && !this._skipIntro) await this.narr.say(hint);
+        if (!this.S.tv.noted){ this.S.tv.noted = true; await this.narr.say(TV.disclaimerLine()); }
+      }
+    } catch(e){}
     // الحكم: نفس الحكم طول البطولة، وبيتغيّر مع بطولة جديدة
     const compKey = this.mode === 'league' && this.S.league ? `${this.S.league.name}:${this.S.league.startsAt}`
       : this.mode === 'cup' && this.S.cup ? `${this.S.cup.name}:${this.S.cup.startsAt}`
@@ -159,27 +193,6 @@ export function installMatchUI(Game){
         box.appendChild(sk);
       }
     } catch(e){}
-    // القناة الناقلة: البث بدأ، مين المعلق، ومين في الاستوديو
-    try {
-      TV.ensure(this.S);
-      const tvEdition = (this.S.league && this.S.league.round) ? this.S.league.round : 0;
-      this.tv = TV.pickFor(this.mode === 'league' ? 'league' : this.mode === 'cup' ? 'cup' : this.mode === 'intl' ? 'intl' : this.mode === 'world' ? 'world' : this.mode === 'cont' ? 'cont' : this.mode === 'confed' ? 'confed' : this.mode === 'host' ? 'host' : 'friendly', tvEdition);
-      this.tv.place = hc.stadium;
-      try {
-        const meClub = CLUB_BY_ID[this.S.clubId] || hc;
-        const opClub = CLUB_BY_ID[this.M.userSide === 0 ? awayId : homeId] || ac;
-        const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
-        this.tv.myRating = rate(meClub); this.tv.oppRating = rate(opClub);
-      } catch(e){}
-      if (!this._skipIntro){
-        for (const l of TV.broadcastLines(this.tv)){ if (this._skipIntro) break; await this.narr.say(l); }
-        if (!this._skipIntro) await this.narr.say(TV.predictionLine(this.tv));
-        if (!this.S.tv.noted){
-          this.S.tv.noted = true;
-          await this.narr.say(TV.disclaimerLine());
-        }
-      }
-    } catch(e){}
     // طقس الماتش: النفق، بنداء الفريق، وقرعة العملة
     try {
       const meSide = this.M.sides[userSide], oppSide = this.M.sides[1 - userSide];
@@ -187,6 +200,7 @@ export function installMatchUI(Game){
       if (!this._skipIntro) for (const l of RITUAL.tunnelLines(hc.stadium)){ if (this._skipIntro) break; await this.narr.say(l); }
       const sheet = fullSheet ? RITUAL.teamSheetLines(me, meSide.xi) : RITUAL.shortSheetLines(me, meSide.xi);
       if (!this._skipIntro) for (const l of sheet){ if (this._skipIntro) break; await this.narr.say(l); }
+      try { if (this.tv && !this._skipIntro) await this.narr.say(TV.kickoffLine(this.tv)); } catch(e){}
       const myCap = RITUAL.captainOf(meSide.xi), oppCap = RITUAL.captainOf(oppSide.xi);
       if (!this._skipIntro) for (const l of RITUAL.coinTossLines(this.referee ? this.referee.name : 'الحكم', myCap ? myCap.name : '', oppCap ? oppCap.name : '', Math.random() < 0.5)){ if (this._skipIntro) break; await this.narr.say(l); }
     } catch(e){}
@@ -356,7 +370,8 @@ export function installMatchUI(Game){
   Game.prototype.updateScoreline = function(){
     if (!this.M) return;
     const m = this.M;
-    $('#match-teams').textContent = `${m.homeName} ${m.score[0]} — ${m.score[1]} ${m.awayName} (الدقيقة ${m.minute})`;
+    const tvName = this.tv && this.tv.channel ? ` — ${this.tv.channel.name}` : '';
+    $('#match-teams').textContent = `${m.homeName} ${m.score[0]} — ${m.score[1]} ${m.awayName} (الدقيقة ${m.minute})${tvName}`;
   };
 
   // مزاج الجمهور بيتغيّر مع النتيجة والدقايق
@@ -545,9 +560,56 @@ export function installMatchUI(Game){
     if (!this.M){ this.narr.say('مفيش ماتش شغال.'); return; }
     const oppId = this.M.userSide === 0 ? this.M.sides[1].club.id : this.M.sides[0].club.id;
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
-    const line = statusLine(this.M.summary()) + ` الخصم بيلعب ${st.name}.`;
+    let line = statusLine(this.M.summary()) + ` الخصم بيلعب ${st.name}.`;
+    try {
+      if (this.tv) line += ` البث على ${this.tv.channel.name}، ومعاك ${this.tv.commentator.name}.`;
+      if (this.M.weather) line += ` والجو ${this.M.weather.name}.`;
+      line += ` وخطتك ${this.M.tactic === 'press' ? 'ضغط عالي' : this.M.tactic === 'park' ? 'قافل ورا' : this.M.tactic === 'long' ? 'كورة طويلة' : 'متوازنة'}.`;
+    } catch(e){}
     $('#match-last').textContent = line;
     this.narr.say(line);
+  };
+
+  // الخطة والجو: تغيير أسلوب اللعب في نص الماتش، والجو اللي بيتأثر بيه الماتش
+  Game.prototype.showTactic = function(){
+    const m = this.M;
+    if (!m){ return; }
+    this.overlay = true; this.paused = true;
+    const box = $('#match-actions');
+    box.innerHTML = '';
+    const h = document.createElement('h3'); h.textContent = 'الخطة والجو'; box.appendChild(h);
+    const w = m.weather || { name: 'جو صافي', note: '' };
+    const p1 = document.createElement('p'); p1.textContent = `الجو: ${w.name} — ${w.note}.`; box.appendChild(p1);
+    const p2 = document.createElement('p'); p2.textContent = `خطتك دلوقتي: ${m.tactic === 'press' ? 'ضغط عالي' : m.tactic === 'park' ? 'قافل ورا' : m.tactic === 'long' ? 'كورة طويلة' : 'متوازن'}.`; box.appendChild(p2);
+    const mk = (id, label, note) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'big';
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        m.tactic = id;
+        this.sound.whistle && this.sound.whistle(0.4);
+        this.narr.say(note);
+        this.overlay = false; this.paused = false;
+        box.innerHTML = '';
+        this.show('match', { focus: false });
+        if (m.pending) this.renderActions(m.pending); else this.loop();
+      });
+      box.appendChild(b);
+    };
+    mk('press', 'اضغط عالي', 'ضغط عالي. هتكسب الكورة بدري، بس لياقتك هتنزل أسرع، والمساحات هتفتح وراك.');
+    mk('park', 'اقفل ورا', 'قافل ورا. الدفاع هيبقى حديد، والهجوم هيقل، وممكن تسيب الخصم يشتغل بالكورة.');
+    mk('long', 'كورة طويلة', 'كورة طويلة ورا الدفاع. هتقل السيطرة في الوسط، بس هتوصلك لهجمات مرتدة.');
+    mk('balanced', 'متوازن', 'رجعت للخطة المتوازنة. الفريق بيلعب على حسب الماتش.');
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'big secondary'; back.textContent = 'رجوع للماتش';
+    back.addEventListener('click', () => {
+      this.overlay = false; this.paused = false; box.innerHTML = '';
+      this.show('match', { focus: false });
+      if (m.pending) this.renderActions(m.pending); else this.loop();
+    });
+    box.appendChild(back);
+    back.focus();
+    this.narr.say(`الخطة والجو. الجو النهاردة ${w.name}. اختار أسلوبك، والتغيير بيمشي على طول.`);
   };
 
   Game.prototype.showLineup = function(){
@@ -1437,7 +1499,8 @@ export function installMatchUI(Game){
       'أندية تانية بتطلب لاعيبتك: بعد الجولات بتوصلك عروض من أندية على لاعيبة عندك، والتعليق بيقولك العرض أول ما يوصل. من «عروض الأندية على لاعيبتك» تقبل البيع وتاخد الفلوس في الميزانية، أو ترفض. لو رفضت، اللاعب ممكن يزعل ومستواه ينزل شوية في الماتشين الجايين، والعرض بيقف لو ما رديتش في جولتين.',
       'الكارير بيتحفظ على جهازك لوحده بعد كل ماتش وكل جولة. تقدر تقفل الصفحة أو تسيب الموبايل وترجع بعد يوم، وهتلاقي فريقك وموسمك وفلوسك زي ما هما. ومن «الكارير المحفوظ» تعرف آخر حفظ إمتى.',
       'فيه أندية أجنبية كمان: ريال مدريد وبرشلونة ومانشستر سيتي وليفربول وبايرن وباريس سان جيرمان وإنتر وأياكس، وبوروسيا دورتموند وأتلتيكو مدريد ويوفنتوس ونابولي وبنفيكا وبورتو وسبورتنغ وفنربخشة وشاختار وسلتيك والنصر والاتحاد والسد والكويت، وأندية إفريقية زي صن داونز والوداد والرجاء وسطيف وسيمبا وأسيك وفيتا وغور ماهيا. بتنزل معاك في «كأس العالم للأندية» بـ32 نادي من دور الـ32 لحد النهائي، وفي كأس العرب وكأس الأندية الأفريقية بـ16 نادي، وكأس المدن المصرية بـ16 نادي فيها فرق من الدرجة التانية. وتقدر تشتري لاعيبة منهم في السوق، وتلعب ماتش ودي ضدهم.',
-      'البث والقنوات: كل بطولة ليها قناة ناقلة ومعلق ومحلل في الاستوديو. أول ما الماتش يبدأ تسمع إن البث بدأ على القناة الفلانية ومين معاك في التعليق، والاستوديو بيتوقع نتيجة الماتش بالأرقام، وبين الشوطين المحلل بيتكلم باسم القناة. من «القنوات الناقلة والبث» تعرف مين ناقل إيه ومين المعلقين. كل أسماء القنوات والمعلقين دي من نسج خيال اللعبة، مش قنوات حقيقية.',
+      'الجو بيدخل في اللعب: مطر أو ريح أو حر أو برد، وكل واحد بيغيّر الماتش فعلًا — المطر بيقلل دقة التسديد وبيكتر الكروت والركنيات، والحر بيستهلك اللياقة أسرع، والريح بتلعب بالكرات الطويلة. من «الخطة والجو» في الماتش تشوف الجو وتغيّر أسلوبك في أي لحظة: ضغط عالي، اقفال ورا، أو كورة طويلة، وكل واحدة بتغيّر قوة فريقك ولياقته على طول.',
+      'البث والقنوات: كل بطولة ليها قناة ناقلة ومعلق ومحلل في الاستوديو. أول ما الماتش يبدأ تسمع إن البث بدأ على القناة الفلانية ومين معاك في التعليق، والاستوديو بيتوقع نتيجة الماتش بالأرقام، وبين الشوطين المحلل بيتكلم باسم القناة. من «القنوات الناقلة والبث» تعرف مين ناقل إيه ومين المعلقين. أسماء القنوات حقيقية ومشهورة، لكن اللعبة غير رسمية والبث محاكاة خيالية، ومفيش أي بث حقيقي ولا صلة بأي قناة.',
       'الأصوات بقت متغيّرة على حسب الموقف: تسديدة قريبة صوتها أعلى وأحدّ من تسديدة من بعيد، الهدف صوته مختلف لو رأسية أو فاول أو بينالتي أو هجمة مرتدة، والعارضة ليها صوت معدني مختلف عن القائم، والكورة اللي بتعدي قريبة ليها شهقة جمهور، والحارس لما يلمسها بصباعه صوت الجوانتي. مفيش صوت واحد لكل حاجة.',
       'تقدر تثبّت اللعبة على شاشة موبايلك: من «ثبّت اللعبة على شاشتك» في القائمة هتلاقي الخطوات بالصوت (في الآيفون: زرار المشاركة ثم «إضافة إلى الشاشة الرئيسية»). بعد التثبيت اللعبة بتفتح كتطبيق لوحده من غير شريط سفاري، وبتشتغل من غير نت بعد أول مرة، وكل حاجة محفوظة على جهازك.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
