@@ -30,6 +30,7 @@ import * as STORIES from './stories.js';
 import * as SEASON from './season.js';
 import * as PLAYERS from './players.js';
 import * as FEDCASE from './fedcase.js';
+import * as TV from './tv.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -91,6 +92,7 @@ export class Game {
     const bfc = $('#btn-fedcase'); if (bfc) bfc.addEventListener('click', () => this.renderFedCase());
     const bod = $('#btn-odds'); if (bod) bod.addEventListener('click', () => this.sayTitleOdds());
     const bop = $('#btn-opp'); if (bop) bop.addEventListener('click', () => this.sayNextOpponent());
+    const btv = $('#btn-tv'); if (btv) btv.addEventListener('click', () => this.renderTv());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -2533,6 +2535,55 @@ export class Game {
       try { const sq = squadFor(oppId) || []; const best = sq.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0))[0]; if (best) starName = best.name; } catch(e){}
       if (mine) this.narr.say(`إنت أقوى منه في ${mine.att > opp.att ? 'الهجوم' : mine.mid > opp.mid ? 'الوسط' : 'الدفاع'}، وخد بالك من ${starName}.`);
     } catch(e){ this.narr.say('مش قادر أطلع تقرير الخصم.'); }
+  }
+
+  // ---------- القنوات الناقلة ----------
+  renderTv(){
+    const body = $('#tv-body');
+    if (!body) return;
+    TV.ensure(this.S);
+    const S = this.S;
+    const comps = [];
+    try {
+      for (const k of Object.keys(S.world.comps || {})){
+        const c = S.world.comps[k];
+        if (c) comps.push({ id: c.id, name: c.name, edition: c.edition });
+      }
+    } catch(e){}
+    const lines = [];
+    lines.push('القنوات الناقلة. كل الأسماء دي من نسج خيال اللعبة، مش قنوات حقيقية.');
+    for (const c of comps){
+      const tv = TV.pickFor(c.id, c.edition);
+      lines.push(`${c.name}: ${tv.channel.name}، والمعلق ${tv.commentator.name}، والاستوديو ${tv.analyst.name}.`);
+    }
+    try {
+      if (S.league){
+        const tv = TV.pickFor('league', S.league.round);
+        lines.push(`الدوري: ${tv.channel.name}، والمعلق ${tv.commentator.name}. ماتشك الجاي بيتنقل عليها.`);
+      }
+      if (S.cup){
+        const tv = TV.pickFor('cup', 0);
+        lines.push(`كأس مصر: ${tv.channel.name}، والمعلق ${tv.commentator.name}.`);
+      }
+    } catch(e){}
+    lines.push('ولو حبيت تعرف قنوات اللعبة كلها، اضغط زرار قايمة القنوات.');
+    body.innerHTML = '';
+    body.appendChild(el('p', 'card', lines[0]));
+    const ul = el('ul', 'plain');
+    lines.slice(1).forEach(l => ul.appendChild(el('li', null, l)));
+    body.appendChild(ul);
+    const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); body.appendChild(b); return b; };
+    mk('قايمة القنوات كلها', () => { TV.channelListLines().forEach(l => this.narr.say(l)); }, 'secondary');
+    mk('مين المعلق النهاردة؟', () => {
+      const tv = TV.pickFor(S.league ? 'league' : 'cup', S.league ? S.league.round : 0);
+      this.narr.say(`${tv.channel.name}، ومعاك ${tv.commentator.name}، ${tv.commentator.note}.`);
+    }, 'secondary');
+    const bk = el('button', 'big secondary', 'رجوع للقائمة');
+    bk.type = 'button'; bk.addEventListener('click', () => this.show('home'));
+    body.appendChild(bk);
+    this.show('tv', { focus: true });
+    lines.forEach(l => this.narr.say(l));
+    L.save(this.S);
   }
 
   renderFedCase(){
