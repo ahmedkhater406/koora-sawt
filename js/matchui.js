@@ -17,6 +17,9 @@ import * as HOST from './hostcup.js';
 import * as FED from './federation.js';
 import * as STUDIO from './studio.js';
 import * as WORLD from './world.js';
+import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
+import * as RITUAL from './ritual.js';
+import * as ATM from './atmosphere.js';
 import { now } from './clock.js';
 import { refFor, REF_STYLE_TEXT } from './refs.js';
 import * as SERVER from './server.js';
@@ -122,10 +125,40 @@ export function installMatchUI(Game){
     await this.narr.say(C.referee(ref.name, REF_STYLE_TEXT[ref.style] || 'متوازن', ref.note, compName));
     await this.narr.say(C.buildUp(hc.stadium));
     this.sound.crowdSwell(0.3, 2.5);
+    // زرار يختصر المقدمة لو مش عايز يسمعها كلها
+    this._skipIntro = false;
+    this._skipCountdown = false;
+    try {
+      const box = $('#match-actions');
+      if (box){
+        box.innerHTML = '';
+        const sk = document.createElement('button');
+        sk.type = 'button'; sk.className = 'big secondary'; sk.textContent = 'اختصر المقدمة وابدأ';
+        sk.addEventListener('click', () => { this._skipIntro = true; this._skipCountdown = true; try { this.narr.stop(); } catch(e){} });
+        box.appendChild(sk);
+      }
+    } catch(e){}
+    // طقس الماتش: النفق، بنداء الفريق، وقرعة العملة
+    try {
+      const meSide = this.M.sides[userSide], oppSide = this.M.sides[1 - userSide];
+      const fullSheet = mode === 'cup' || mode === 'world' || mode === 'cont' || mode === 'confed' || mode === 'host' || (mode === 'intl' && !!intlKnockout);
+      if (!this._skipIntro) for (const l of RITUAL.tunnelLines(hc.stadium)){ if (this._skipIntro) break; await this.narr.say(l); }
+      const sheet = fullSheet ? RITUAL.teamSheetLines(me, meSide.xi) : RITUAL.shortSheetLines(me, meSide.xi);
+      if (!this._skipIntro) for (const l of sheet){ if (this._skipIntro) break; await this.narr.say(l); }
+      const myCap = RITUAL.captainOf(meSide.xi), oppCap = RITUAL.captainOf(oppSide.xi);
+      if (!this._skipIntro) for (const l of RITUAL.coinTossLines(this.referee ? this.referee.name : 'الحكم', myCap ? myCap.name : '', oppCap ? oppCap.name : '', Math.random() < 0.5)){ if (this._skipIntro) break; await this.narr.say(l); }
+    } catch(e){}
     if (isIntl && this.S.nationSquad){
       const intro = INTL.squadIntroLines(this.S.nationSquad);
       for (const l of intro) await this.narr.say(l);
     }
+    // كلمة اتحاد الخصم قبل الماتشات الدولية
+    try {
+      if (isIntl && this.M){
+        const oppId = this.M.sides[1 - userSide].club.id;
+        await this.narr.say(FED.opponentFedLine(oppId, INTL.nationName ? INTL.nationName(oppId) : oppId));
+      }
+    } catch(e){}
     if (this.S.league && this.mode !== 'intl'){
       const table = L.tableFor(this.S.league);
       const played = table.some(r => r.p > 0);
@@ -175,6 +208,33 @@ export function installMatchUI(Game){
       if (of.length) await this.narr.say(`آخر ماتشات ${oppClub.short}: ${L.formText(of)}.`);
     }
     this.sound.whistle();
+    // ماتش كأس: جرس وإعلان وعد تنازلي قبل الصافرة
+    try {
+      const isCupTie = mode === 'cup' || mode === 'world' || mode === 'cont' || mode === 'confed' || mode === 'host' || (mode === 'intl' && !!intlKnockout);
+      if (isCupTie && !this._skipIntro){
+        this._skipCountdown = false;
+        try { this.sound.bell(); } catch(e){}
+        await this.narr.say('جرس! ده ماتش كأس. اللي بيخسر هنا بيمشي، واللي بيكسب بيكمل.');
+        const cupName = mode === 'cup' ? (this.S.cup && this.S.cup.name ? this.S.cup.name : 'الكأس')
+          : mode === 'cont' ? CONT.CONT_NAME : mode === 'confed' ? CONFED.CONFED_NAME
+          : mode === 'host' ? HOST.HOST_NAME : mode === 'world' ? (WORLD.compById(this.worldId) ? WORLD.compById(this.worldId).name : 'البطولة') : 'بطولة المنتخبات';
+        await this.narr.say(`الماتش بتاع ${cupName} هيبدأ بعد نص دقيقة. خد نفسك، وسمّعني العد.`);
+        const words = ['عشرة', 'تسعة', 'تمانية', 'سبعة', 'ستة', 'خمسة', 'أربعة', 'تلاتة', 'اتنين', 'واحد'];
+        for (let i = 0; i < words.length; i++){
+          if (this._skipCountdown) break;
+          try { this.sound.tick ? this.sound.tick() : null; } catch(e){}
+          await this.narr.say(words[i]);
+          await new Promise(r => setTimeout(r, 850));
+        }
+        if (!this._skipCountdown) await this.narr.say('يلا بينا.');
+      }
+    } catch(e){}
+    try { const bx = $('#match-actions'); if (bx && this._skipIntro) bx.innerHTML = ''; } catch(e){}
+    try {
+      await this.narr.say(ATM.stadiumAtmosphere(this.S.clubId));
+      if (isDerby(this.M.sides[0].club.id, this.M.sides[1].club.id)) await this.narr.say(ATM.derbyAtmosphere(this.M.sides[0].club.short, this.M.sides[1].club.short));
+      await this.narr.say(ATM.chantLine(this.S.clubId, 'kickoff'));
+    } catch(e){}
     await this.narr.say('صافرة البداية!');
     this.loop();
   };
@@ -525,6 +585,7 @@ export function installMatchUI(Game){
         const level = sh === sa;
         this.fixture.winner = level ? (me === 0 ? this.fixture.away : this.fixture.home) : (sh > sa ? this.fixture.home : this.fixture.away);
       }
+      try { FED.reactToResult(this.S, sh > sa, true).forEach(l => this.pushEvent(l)); } catch(e){}
       if (intl && intl.format === 'league') intl.round++;
       if (intl && intl.format === 'single') intl.done = true;
       this.pushEvent(`${intl ? intl.name : 'منتخب'} (انسحاب): ${m.homeName} ${sh} - ${sa} ${m.awayName}`);
@@ -583,6 +644,7 @@ export function installMatchUI(Game){
     }
     this.S.match = null; L.save(this.S);
     this.sound.stopCrowd();
+    try { await this.narr.say(VERSION_SPOKEN); } catch(e){}
     // تسجيل النتيجة
     if (this.mode === 'league' && this.fixture){
       const round = this.S.league.round;
@@ -689,6 +751,25 @@ export function installMatchUI(Game){
         L.save(this.S);
       } catch(e){}
     }
+    // رفع الكأس: لما النهائي يتكسب
+    try {
+      const meName = CLUB_BY_ID[this.S.clubId] ? CLUB_BY_ID[this.S.clubId].name : 'فريقك';
+      const capName = (RITUAL.captainOf(m.sides[m.userSide].xi) || {}).name || 'الكابتن';
+      let wonComp = null;
+      if (this.mode === 'cup' && this.S.cup && this.S.cup.done && this.S.cup.champion === this.S.clubId) wonComp = this.S.cup.name || 'كأس النيل';
+      if (this.mode === 'world' && this.worldId && this.S.world && this.S.world.comps[this.worldId]){
+        const c = this.S.world.comps[this.worldId];
+        if (c.done && c.champ === this.S.clubId) wonComp = c.name;
+      }
+      if (this.mode === 'cont' && this.S.continental && this.S.continental.champ === this.S.clubId) wonComp = CONT.CONT_NAME;
+      if (this.mode === 'confed' && this.S.confed && this.S.confed.champ === CONFED.EGYPT) wonComp = CONFED.CONFED_NAME;
+      if (this.mode === 'host' && this.S.hostCup && this.S.hostCup.champ === HOST.EGYPT) wonComp = HOST.HOST_NAME;
+      if (wonComp){
+        for (const l of RITUAL.trophyLiftLines(wonComp, meName, capName)){ this.pushEvent(l); await this.narr.say(l); }
+        try { this.sound.anthemContinental(); } catch(e){}
+        try { this.sound.crowdSwell(0.5, 4); } catch(e){}
+      }
+    } catch(e){}
     // هدافين الموسم
     if (!this.S.scorers) this.S.scorers = {};
     for (const s of m.sides){
@@ -771,6 +852,7 @@ export function installMatchUI(Game){
       : (drew ? 'تعادل.' : (iWon ? 'فوز ليك!' : 'خسارة، بس الماتش كان حلو.'));
     await this.narr.say(`خلص الماتش. ${m.homeName} ${sh} مقابل ${sa} ${m.awayName}. ${extra}`);
     await this.narr.say(`التسديدات: ${m.homeName} ${m.stats.shots[0]}، ${m.awayName} ${m.stats.shots[1]}. الركنيات: ${m.stats.corners[0]} مقابل ${m.stats.corners[1]}.`);
+    try { if (iWon) await this.narr.say(ATM.chantLine(this.S.clubId, 'win')); } catch(e){}
     // حفل الكاس بعد النهائي
     if (this.mode === 'cup' && this.fixture && this.fixture.stage === 'النهائي'){
       const me = m.userSide;
@@ -784,6 +866,10 @@ export function installMatchUI(Game){
         EXTRAS.addTrophy(this.S, cupName, 'كأس', 'البطل');
         L.save(this.S);
         await this.narr.say(C.cupCeremonyWin(myShort, coach));
+        try {
+          const myClub = CLUB_BY_ID[this.S.clubId];
+          for (const l of ATM.cityCelebration(myClub ? myClub.name : myShort, myClub ? myClub.city : '')) await this.narr.say(l);
+        } catch(e){}
         const cupAch = EXTRAS.unlock(this.S, 'cupWinner');
         await this.narr.say(`${cupName} بقى في خزانة البطولات.`);
         if (cupAch){ try { this.sound.rewardJingle(); } catch(e){} await this.narr.say(`إنجاز جديد: ${cupAch}!`); }
@@ -1165,6 +1251,7 @@ export function installMatchUI(Game){
   Game.prototype.renderSettings = function(){
     const body = $('#settings-body');
     body.innerHTML = '';
+    body.appendChild(Object.assign(document.createElement('p'), { className: 'card', textContent: VERSION_LINE }));
     const S = this.S;
     const mkGroup = (title, options, current, onPick) => {
       const h = document.createElement('h3'); h.textContent = title; body.appendChild(h);
@@ -1272,7 +1359,9 @@ export function installMatchUI(Game){
       'تقدر تثبّت اللعبة على شاشة موبايلك: من «ثبّت اللعبة على شاشتك» في القائمة هتلاقي الخطوات بالصوت (في الآيفون: زرار المشاركة ثم «إضافة إلى الشاشة الرئيسية»). بعد التثبيت اللعبة بتفتح كتطبيق لوحده من غير شريط سفاري، وبتشتغل من غير نت بعد أول مرة، وكل حاجة محفوظة على جهازك.',
       'كل الأندية واللاعبين خياليين، ومفيش أي شعارات أو صور.'
     ];
+    paras.push(`${VERSION_LINE}. الترقيم بيتزوّد مع كل شحنة: الرقم الكبير للتحديثات الكبيرة، والرقم الصغير لكل شحنة عادية.`);
     paras.forEach(t => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); });
+    this.narr.say(VERSION_SPOKEN);
     this.show('help', { speak: 'شرح اللعبة.' });
   };
 }
