@@ -26,6 +26,7 @@ import * as STUDIO from './studio.js';
 import * as WORLD from './world.js';
 import * as DRAWS from './draws.js';
 import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
+import * as STORIES from './stories.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -80,6 +81,7 @@ export class Game {
     const bwld = $('#btn-world'); if (bwld) bwld.addEventListener('click', () => this.sayWorld());
     const bms = $('#btn-missed'); if (bms) bms.addEventListener('click', () => this.sayMissedResults());
     const bdr = $('#btn-draw'); if (bdr) bdr.addEventListener('click', () => this.sayDraws());
+    const bst = $('#btn-story'); if (bst) bst.addEventListener('click', () => this.sayStory());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -487,6 +489,13 @@ export class Game {
     }
     news.push(...this.catchUpIntl());
     try { this.syncDraws(); } catch(e){}
+    try {
+      const r = (this.S.league && this.S.league.round) || 0;
+      if (r > 0 && r !== this.S.lastStoryRound && r % 3 === 0){
+        this.S.lastStoryRound = r;
+        news.push('حكاية كورة: اضغط «حكاية كورة» تسمع حكاية من عالم الكورة.');
+      }
+    } catch(e){}
     try { this.noteResults(news.slice(__start)); } catch(e){}
     if (sync.delta > 0){
       setTimeout(() => { this.pushAllResults(); SERVER.saveCareer(this.S); }, 0);
@@ -2448,6 +2457,12 @@ export class Game {
       }
     } catch(e){}
     try { L.save(S); } catch(e){}
+  }
+
+  sayStory(){
+    const lines = STORIES.storyLines();
+    lines.forEach(l => this.narr.say(l));
+    try { L.save(this.S); } catch(e){}
   }
 
   sayDraws(){
