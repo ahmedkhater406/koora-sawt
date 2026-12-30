@@ -16,7 +16,22 @@ export const FED = {
 };
 
 export const NATIONAL_FEDS = {
-  egypt: { name: 'الاتحاد المصري لكورة الصوت', president: 'المهندس طارق الشناوي', motto: 'الفراعنة فوق دايماً' }
+  egypt: { name: 'الاتحاد المصري لكورة الصوت', president: 'المهندس طارق الشناوي', motto: 'الفراعنة فوق دايماً' },
+  morocco: { name: 'اتحاد المغرب لكورة الصوت', president: 'السيد رشيد بنعمر', motto: 'أسود الأطلس مش بتخاف' },
+  senegal: { name: 'اتحاد السنغال لكورة الصوت', president: 'السيد بابا ندوي', motto: 'القوة والسرعة' },
+  nigeria: { name: 'اتحاد نيجيريا لكورة الصوت', president: 'السيد أمادي أوكوي', motto: 'النسور الخضراء' },
+  algeria: { name: 'اتحاد الجزائر لكورة الصوت', president: 'السيد كريم بوعلام', motto: 'محاربو الصحراء' },
+  tunisia: { name: 'اتحاد تونس لكورة الصوت', president: 'السيد سامي بن صالح', motto: 'نسور قرطاج' },
+  cameroon: { name: 'اتحاد الكاميرون لكورة الصوت', president: 'السيد صامويل إيتو ندومبي', motto: 'الأسود اللي مش بتنهزم' },
+  ghana: { name: 'اتحاد غانا لكورة الصوت', president: 'السيد كويسي مانسا', motto: 'النجوم السوداء' },
+  ivory: { name: 'اتحاد ساحل العاج لكورة الصوت', president: 'السيد يايا كوني', motto: 'الأفيال' },
+  saudi: { name: 'اتحاد السعودية لكورة الصوت', president: 'السيد فيصل العتيبي', motto: 'الصقور الخضراء' },
+  japan: { name: 'اتحاد اليابان لكورة الصوت', president: 'السيد هيرو تاناكا', motto: 'الانضباط أولاً' },
+  brazil: { name: 'اتحاد البرازيل لكورة الصوت', president: 'السيد باولو ريبيرو', motto: 'الكورة فن' },
+  argentina: { name: 'اتحاد الأرجنتين لكورة الصوت', president: 'السيد مارتن ألباريس', motto: 'مفيش مستحيل' },
+  france: { name: 'اتحاد فرنسا لكورة الصوت', president: 'السيد لوك دوبوا', motto: 'السرعة والتنظيم' },
+  spain: { name: 'اتحاد إسبانيا لكورة الصوت', president: 'السيد خافيير مورينو', motto: 'التمرير لحد المرمى' },
+  germany: { name: 'اتحاد ألمانيا لكورة الصوت', president: 'السيد كلاوس فيبر', motto: 'النظام بيكسب' }
 };
 
 export function fedName(){ return FED.name; }
@@ -49,6 +64,41 @@ export function announceDraw(name, groups){
     out.push(`المجموعة ${g.name}: ${g.teams.join('، ')}.`);
   }
   return out;
+}
+
+// بيان الاتحاد بعد ما بطل يتوّج
+export function announceChampion(compName, champName, edition){
+  const ed = edition ? ` النسخة ${edition}` : '';
+  return [
+    `بيان من ${FED.name}: ${compName}${ed} خلصت، والبطل ${champName}.`,
+    `${FED.name} بيهنّي ${champName} وبيأكد إن البطولة اتعملت بقرعة علنية وقواعد واضحة، ومفيش أي اعتراض مسجّل.`
+  ];
+}
+
+// بيان الاتحاد لما فريق كبير يخرج بدري
+export function announceUpset(compName, bigName, smallName){
+  return [`بيان من ${FED.name}: ${bigName} خرج من ${compName} على إيد ${smallName}. الاتحاد بيعتبر المفاجآت دي جزء من كورة، ومش هيراجع نتيجة اتلعبت على الملعب.`];
+}
+
+// بيان اتحاد عن نتيجة ناديك في بطولة (كؤوس وأندية)
+export function clubResultStatement(S, ctx){
+  const out = [];
+  const clubName = ctx.clubName || 'فريقك';
+  const compName = ctx.compName || 'البطولة';
+  if (ctx.wonFinal) out.push(`بيان من ${FED.name}: ${clubName} بطل ${compName}. الاتحاد بيهنّي النادي وجمهوره، والكأس هتتسلّم في حفل رسمي.`);
+  else if (ctx.lostFinal) out.push(`بيان من ${FED.name}: ${clubName} خسر نهائي ${compName}. الاتحاد بيشكر النادي على البطولة، والقواعد واضحة: النتيجة اللي على الملعب هي النتيجة.`);
+  else if (ctx.out) out.push(`بيان من ${FED.name}: ${clubName} خرج من ${compName}. الاتحاد مش هيراجع نتيجة اتلعبت، والبطولة ماشية لحد آخرها.`);
+  else if (ctx.won) out.push(`${FED.name} سجّل نتيجة ${clubName} في ${compName}، والملف ماشي زي ما هو.`);
+  return out;
+}
+
+// كلمة اتحاد الخصم قبل ماتش دولي
+export function opponentFedLine(nationId, nationName){
+  const f = fedOf(nationId);
+  const nm = f && f.name ? f.name : `اتحاد ${nationName || nationId} لكورة الصوت`;
+  const pr = f && f.president ? f.president : 'مجلس الاتحاد';
+  const mot = f && f.motto ? ` وشعارهم «${f.motto}»` : '';
+  return `${nm} (${pr}) أكد إن المنتخب جاهز${mot}، وإنهم مش خايفين من حد على أرضهم ولا بره.`;
 }
 
 // ---------- اتحاد مصر ----------
