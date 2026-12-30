@@ -53,9 +53,11 @@ export function tick(S, rounds){
   if (S.wageLog.length > 30) S.wageLog = S.wageLog.slice(-30);
   out.push(`رواتب اللاعيبة عن ${n} جولة: ${moneyK(bill)}. ميزانيتك بقت ${money(S.budget)}.`);
   if (S.budget <= 0) out.push('الميزانية خلصت من الرواتب. المجلس مش هيسيبها كده كتير — لازم تبيع أو تدبّر دخل.');
-  if (!(S.wageDemands || []).length && Math.random() < 0.35){
+  const since = S.lastDemandRound === undefined ? 99 : (S.lastDemandRound || 0);
+  const forceDemand = (S.roundsSeen || 0) - since >= 3;
+  if (!(S.wageDemands || []).length && (forceDemand || Math.random() < 0.55)){
     const d = makeDemand(S);
-    if (d){ S.wageDemands.push(d); out.push(`${d.name} طلب زيادة راتبه: بياخد ${moneyK(d.current)} وعايز ${moneyK(d.ask)} في الجولة.`); }
+    if (d){ S.wageDemands.push(d); S.lastDemandRound = S.roundsSeen || 0; out.push(`${d.name} طلب زيادة راتبه: بياخد ${moneyK(d.current)} وعايز ${moneyK(d.ask)} في الجولة. افتح «رواتب اللاعيبة» وتقرر.`); }
   }
   return out;
 }
@@ -92,6 +94,13 @@ export function refuseDemand(S, d){
     lines.push(`${d.name} زعل وحط نفسه في قائمة البيع.`);
   }
   return lines;
+}
+
+// كام جولة تقدر تدفعها من الميزانية الحالية
+export function coverage(S){
+  ensure(S);
+  const bill = billOf(S).total || 1;
+  return { bill, rounds: Math.floor((S.budget || 0) / bill) };
 }
 
 export function negotiateDemand(S, d){
