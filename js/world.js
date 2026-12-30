@@ -3,6 +3,7 @@
 // حتى لو اللاعب ما لعبش، فمفيش حاجة بتستنى حد ومفيش حاجة بتعلّق اللعبة.
 import { CLUBS } from './clubs-real.js';
 import { FOREIGN_CLUBS } from './clubs-foreign.js';
+import { koDrawLines } from './draws.js';
 
 const ALL = new Map([...CLUBS, ...FOREIGN_CLUBS].map(c => [c.id, c]));
 
@@ -65,10 +66,13 @@ function startEdition(S, cfg, atMs, edition){
   for (let i = 0; i < teams.length; i += 2) ties.push({ home: teams[i], away: teams[i + 1], hs: null, as: null, winner: null, pens: false });
   const prev = S.world.comps[cfg.id];
   const history = (prev && prev.history) ? prev.history : [];
+  let drawLines = [];
+  try { drawLines = koDrawLines(`${cfg.name} — النسخة ${edition || 1}`, ties, nameOf, null); } catch(e){ drawLines = []; }
   S.world.comps[cfg.id] = {
     id: cfg.id, name: cfg.name, level: cfg.level, edition: edition || 1,
     stage: 0, stageNames: STAGE_NAMES[teams.length] || STAGE_NAMES[8],
-    ties, dueAt: atMs, startedAt: atMs, champ: null, done: false, nextAt: null, history
+    ties, dueAt: atMs, startedAt: atMs, champ: null, done: false, nextAt: null, history,
+    drawLines: drawLines, drawLogged: false
   };
   return S.world.comps[cfg.id];
 }
