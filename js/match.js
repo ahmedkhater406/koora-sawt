@@ -1,6 +1,7 @@
 // محرك الماتش: الدقايق، الوقت البدل، القرارات، الأهداف، الكروت، التبديلات.
 import { CLUB_BY_ID, startingEleven, styleOf, starOf } from './data.js';
 import { C, resetCommentary } from './commentary.js';
+import * as WX from './weather.js';
 
 const rnd = () => Math.random();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -36,6 +37,10 @@ export class Match {
     this.sides = [sideOf(homeId, true, userSide === 0 ? suspended : [], userSide === 0 ? squad : null),
                   sideOf(awayId, false, userSide === 1 ? suspended : [], userSide === 1 ? squad : null)];
     this.styles = [styleOf(homeId), styleOf(awayId)];
+    // الجو بيدخل في حسابات الماتش كلها: التسديد، اللياقة، الكروت، الركنيات
+    this.weather = WX.pick(`${homeId}|${awayId}|${new Date().toISOString().slice(0, 10)}`);
+    // خطة اللاعب في نص الماتش: بتغيّر القوة واللياقة فعليًا
+    this.tactic = 'balanced';
     this.stars = [starOf(homeId), starOf(awayId)];
     this.difficulty = 'normal';
     this.userSide = userSide;
@@ -92,6 +97,12 @@ export class Match {
       if (side === this.userSide) base += this.captain[part] || 0;
       else base += this.captain.opp || 0;
     }
+    // خطة اللاعب في نص الماتش: ضغط عالي، اقفال ورا، أو كورة طويلة
+    if (side === this.userSide && this.tactic && this.tactic !== 'balanced'){
+      if (this.tactic === 'press') base += part === 'mid' ? 4 : part === 'att' ? 2 : 0;
+      else if (this.tactic === 'park') base += part === 'def' ? 6 : part === 'att' ? -5 : 0;
+      else if (this.tactic === 'long') base += part === 'att' ? 3 : part === 'mid' ? -3 : 1;
+    }
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
     const fatigue = 0.78 + 0.22 * (avgStam / 100);
     const men = s.xi.length / 11;
@@ -132,7 +143,7 @@ export class Match {
       const talkDrain = i !== this.userSide ? 0
         : this.talkId === 'talk-push' ? 0.3
         : this.talkId === 'talk-calm' ? -0.2 : 0;
-      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - Math.max(0.15, 0.5 + rnd() * 0.8 + extra + talkDrain));
+      for (const p of s.xi) p.stamina = Math.max(18, p.stamina - Math.max(0.15, 0.5 + rnd() * 0.8 + extra + talkDrain) * (this.weather ? this.weather.staminaMul : 1) * (i === this.userSide && this.tactic === 'press' ? 1.22 : i === this.userSide && this.tactic === 'park' ? 0.85 : 1));
     }
     // إصابة نادرة
     if (!this.injuryPending && rnd() < 0.007){
@@ -469,6 +480,10 @@ export class Match {
     const opp = 1 - side;
     const att = this.strength(side, 'att'), def = this.strength(opp, 'def');
     let p = clamp(0.19 + (att - def) / 85, 0.07, 0.55) * quality;
+    // الجو بيأثر على دقة التسديد، وخطة اللاعب كمان
+    try { if (this.weather) p *= this.weather.shotMul; } catch(e){}
+    if (side === this.userSide && this.tactic === 'long') p *= 0.94;
+    if (side === this.userSide && this.tactic === 'press') p *= 1.05;
     p = clamp(p, 0.03, 0.6);
     this.stats.shots[side]++;
     const r = rnd();
@@ -528,7 +543,7 @@ export class Match {
       return { beats, pending: null };
     }
     if (r < p + 0.44){ beats.push({ line: C.blocked(this.nm(this.player(opp,'DEF'))), sound: 'tackle' }); this._flip(opp, 0); return { beats, pending: null }; }
-    if (r < p + 0.52){
+    if (r < p + 0.44 + 0.08 * (this.weather ? this.weather.cornerMul : 1)){
       this.stats.corners[side]++;
       beats.push({ line: C.corner(this.sides[side].club.short), sound: 'ooh' });
       if (side === me){
@@ -577,7 +592,7 @@ export class Match {
     beats.push({ line: C.foul(this.nm(defender), this.nm(attacker)), sound: 'whistle' });
     const cardRoll = rnd();
     const biasMul = 1 + (Number(this.refBias) || 0);
-    if (cardRoll < 0.16 * biasMul){
+    if (cardRoll < 0.16 * biasMul * (this.weather ? this.weather.cardMul : 1)){
       this.sides[me].yellows.push({ minute: this.minute, player: defender.name });
       this._log(`${this.minute}′ كارت أصفر: ${defender.name}`);
       beats.push({ line: C.yellow(this.nm(defender)), sound: 'card' });
