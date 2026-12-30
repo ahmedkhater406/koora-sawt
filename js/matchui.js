@@ -134,7 +134,7 @@ export function installMatchUI(Game){
         box.innerHTML = '';
         const sk = document.createElement('button');
         sk.type = 'button'; sk.className = 'big secondary'; sk.textContent = 'اختصر المقدمة وابدأ';
-        sk.addEventListener('click', () => { this._skipIntro = true; this._skipCountdown = true; try { this.narr.stop(); } catch(e){} });
+        sk.addEventListener('click', () => { this._skipIntro = true; this._skipCountdown = true; });
         box.appendChild(sk);
       }
     } catch(e){}
