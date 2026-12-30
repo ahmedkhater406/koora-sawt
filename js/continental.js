@@ -207,7 +207,20 @@ export function recordUserResult(cont, clubId, hs, as, pensWinnerId){
     else if (pensWinnerId) { q.winner = pensWinnerId; q.pens = true; }
     cont.played = (cont.played || 0) + 1;
     if (q.winner !== clubId){
-      cont.out = true; cont.done = true; cont.stage = 'done';
+      // خرج من التصفيات: البطولة بتكمل من غيره، واللي كسب مكانه في المجموعة
+      cont.out = true;
+      const repl = q.winner;
+      for (const g of cont.groups){
+        const i = (g.clubs || []).indexOf(clubId);
+        if (i >= 0){
+          g.clubs[i] = repl;
+          for (const f of g.fixtures){
+            if (f.home === clubId) f.home = repl;
+            if (f.away === clubId) f.away = repl;
+          }
+        }
+      }
+      cont.stage = 'groups'; cont.round = 1; cont.dueAt = now() + ROUND_MS;
       return q;
     }
     if (cont.qual.round < 2){
