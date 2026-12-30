@@ -177,6 +177,7 @@ export class Game {
     $('#btn-repeat').addEventListener('click', () => { if (this.lastLines.length) this.narr.say(this.lastLines); });
     $('#btn-status').addEventListener('click', () => this.sayStatus());
     $('#btn-lineup').addEventListener('click', () => this.showLineup());
+    const btg = $('#btn-tactic'); if (btg) btg.addEventListener('click', () => this.showTactic());
     $('#btn-quit').addEventListener('click', () => this.quitMatch());
     $('#btn-pause').addEventListener('click', () => this.togglePause());
   }
@@ -2554,7 +2555,7 @@ export class Game {
     lines.push('القنوات الناقلة. كل الأسماء دي من نسج خيال اللعبة، مش قنوات حقيقية.');
     for (const c of comps){
       const tv = TV.pickFor(c.id, c.edition);
-      lines.push(`${c.name}: ${tv.channel.name}، والمعلق ${tv.commentator.name}، والاستوديو ${tv.analyst.name}.`);
+      lines.push(`${c.name}: ${tv.channel.name}، والمعلق ${tv.commentator.name}، والاستوديو ${tv.pundits.map(p => p.name).join(' و')}.`);
     }
     try {
       if (S.league){
