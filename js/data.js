@@ -5,12 +5,13 @@
 import { CLUBS } from './clubs-real.js';
 import { NATIONS, NAME_POOLS } from './nations.js';
 import { FOREIGN_CLUBS } from './clubs-foreign.js';
-export { CLUBS, NATIONS, FOREIGN_CLUBS };
+import { DIV2_CLUBS } from './clubs-div2.js';
+export { CLUBS, NATIONS, FOREIGN_CLUBS, DIV2_CLUBS };
 
 // المنتخبات والأندية الأجنبية بتتسجل مع الأندية عشان محرك الماتش يشتغل بنفس الكود
-export const TEAMS = [...CLUBS, ...FOREIGN_CLUBS, ...NATIONS];
+export const TEAMS = [...CLUBS, ...DIV2_CLUBS, ...FOREIGN_CLUBS, ...NATIONS];
 // كل الأندية (مصرية وأجنبية) — للمعارض والسوق والوديات
-export const CLUB_TEAMS = [...CLUBS, ...FOREIGN_CLUBS];
+export const CLUB_TEAMS = [...CLUBS, ...DIV2_CLUBS, ...FOREIGN_CLUBS];
 
 export const STYLE_TEXT = {
   attacking: { name: 'هجومي', note: 'بيلعب هجوم على طول ويسيب مساحات ورا' },
