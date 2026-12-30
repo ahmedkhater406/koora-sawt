@@ -24,6 +24,8 @@ import * as HOST from './hostcup.js';
 import * as SHOP from './shop.js';
 import * as STUDIO from './studio.js';
 import * as WORLD from './world.js';
+import * as DRAWS from './draws.js';
+import { VERSION, VERSION_LINE, VERSION_SPOKEN } from './version.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -77,6 +79,7 @@ export class Game {
     $('#btn-all-comps').addEventListener('click', () => this.renderComps());
     const bwld = $('#btn-world'); if (bwld) bwld.addEventListener('click', () => this.sayWorld());
     const bms = $('#btn-missed'); if (bms) bms.addEventListener('click', () => this.sayMissedResults());
+    const bdr = $('#btn-draw'); if (bdr) bdr.addEventListener('click', () => this.sayDraws());
     $('#btn-comps-back').addEventListener('click', () => this.show('home'));
     $('#btn-cups').addEventListener('click', () => this.renderCups());
     $('#btn-cups-back').addEventListener('click', () => this.show('home'));
@@ -483,6 +486,7 @@ export class Game {
       }
     }
     news.push(...this.catchUpIntl());
+    try { this.syncDraws(); } catch(e){}
     try { this.noteResults(news.slice(__start)); } catch(e){}
     if (sync.delta > 0){
       setTimeout(() => { this.pushAllResults(); SERVER.saveCareer(this.S); }, 0);
@@ -760,9 +764,10 @@ export class Game {
       setTimeout(() => this.syncServer(), 0);
     }
     const homeNews = this.catchUpTournaments();
+    setTimeout(() => { try { this.speakNewDraw(); } catch(e){} }, 0);
     const c = CLUB_BY_ID[this.S.clubId];
     const line = c ? `فريقك: ${c.name} (${c.nick}). ملعبك: ${c.stadium}.` : 'لسه مختارتش فريق.';
-    $('#home-club-line').textContent = line;
+    $('#home-club-line').textContent = `${line} — ${VERSION_LINE}`;
     const rb = $('#btn-resume');
     if (rb){
       const has = !!(this.S.match && this.S.match.state);
@@ -917,7 +922,7 @@ export class Game {
     const tb = $('#btn-training');
     if (tb) tb.textContent = CAREER.trainingReady(this.S) ? 'التدريب (متاح دلوقتي)' : 'التدريب (بعد الجولة الجاية)';
     this.show('home', { speak: null });
-    this.announce(line + extra);
+    this.announce(line + extra + ` ${VERSION_SPOKEN}`);
     homeNews.forEach(n => this.narr.say(n));
   }
 
@@ -2018,7 +2023,7 @@ export class Game {
       body.appendChild(el('p', 'card', cont.champ === clubId
         ? 'أنت بطل كأس أبطال القارات. الكأس في خزانتك.'
         : (cont.out && !cont.champ
-          ? 'ما اتأهلتش للبطولة دي. خسرت في التصفيات، والنسخة دي خلصت بالنسبة لك.'
+          ? 'ما اتأهلتش للبطولة دي. خسرت في التصفيات، والبطولة كمّلت من غيرك، والبطل اتعلن آخرها.'
           : `البطل: ${CONT.nameOf(cont.champ || '')}. البطولة خلصت.`)));
       const nb = el('button', 'big primary', 'ابدأ بطولة جديدة');
       nb.type = 'button';
@@ -2040,7 +2045,7 @@ export class Game {
     }
     this.show('cont', { focus: true });
       this.narr.say(cont.champ === clubId ? 'كأس أبطال القارات. أنت البطل.'
-        : (cont.out && !cont.champ ? 'كأس أبطال القارات: خسرت في التصفيات وما اتأهلتش. تقدر تبدأ نسخة جديدة.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`));
+        : (cont.out && !cont.champ ? 'كأس أبطال القارات: خرجت من التصفيات، والبطولة كمّلت من غيرك لحد ما البطل اتعلن.' : `كأس أبطال القارات خلصت، والبطل ${CONT.nameOf(cont.champ || '')}.`));
       return;
     }
 
@@ -2170,7 +2175,7 @@ export class Game {
       c.drawLines.forEach(l => this.narr.say(l));
     }
     if (c.done){
-      body.appendChild(el('p', 'card', c.champ === HOST.EGYPT ? 'مصر كسبت كأس مصر الدولية على أرضها.' : (c.out && !c.champ ? 'مصر خرجت من البطولة اللي هي مستضيفها.' : `البطل: ${HOST.nameOf(c.champ || '')}.`)));
+      body.appendChild(el('p', 'card', c.champ === HOST.EGYPT ? 'مصر كسبت كأس مصر الدولية على أرضها.' : (c.out && !c.champ ? 'مصر خرجت من البطولة اللي هي مستضيفها، والبطولة كمّلت من غيرها لحد ما البطل اتعلن.' : `البطل: ${HOST.nameOf(c.champ || '')}.`)));
       const nb = el('button', 'big primary', 'نسخة جديدة');
       nb.type = 'button'; nb.addEventListener('click', () => { this.S.hostCup = HOST.newHostCup(Date.now()); L.save(this.S); this.renderHost(); });
       body.appendChild(nb);
@@ -2351,6 +2356,15 @@ export class Game {
     for (const ev of evs){
       const line = WORLD.eventLine(ev);
       if (line) news.push(line);
+      if (ev.type === 'champ'){
+        try { FED.announceChampion(ev.name, WORLD.nameOf(ev.champ), ev.edition).forEach(l => news.push(l)); } catch(e){}
+        try {
+          FED.clubResultStatement(this.S, { clubName: this.S.clubId ? WORLD.nameOf(this.S.clubId) : 'فريقك', compName: ev.name, wonFinal: ev.mine, lostFinal: false }).forEach(l => news.push(l));
+        } catch(e){}
+      }
+      if (ev.type === 'userAuto' && ev.won === false && /النهائي/.test(String(ev.stage))){
+        try { FED.clubResultStatement(this.S, { clubName: WORLD.nameOf(this.S.clubId), compName: ev.name, lostFinal: true }).forEach(l => news.push(l)); } catch(e){}
+      }
       if (ev.type === 'champ' && ev.mine){
         try {
           EXTRAS.addTrophy(this.S, ev.name, 'كأس', `بطل النسخة ${ev.edition}`);
@@ -2361,6 +2375,108 @@ export class Game {
     }
     if (evs.length){ try { L.save(this.S); } catch(e){} }
     return news;
+  }
+
+  // ---------- القرعة: بتتسمع كورة كورة ----------
+  noteDraw(name, lines){
+    if (!Array.isArray(lines) || !lines.length) return;
+    if (!this.S.drawsLog) this.S.drawsLog = [];
+    this.S.drawsLog.push({ when: now(), name: name || 'قرعة', lines: lines.slice(0, 40), heard: false });
+    this.S.drawsLog = this.S.drawsLog.slice(-12);
+  }
+
+  syncDraws(){
+    const S = this.S;
+    try {
+      const cup = S.cup;
+      if (cup && !cup.drawLogged && cup.ties && cup.ties.length){
+        cup.drawLogged = true;
+        this.noteDraw(cup.name || 'كأس النيل', DRAWS.koDrawLines(cup.name || 'كأس النيل', cup.ties, L.nameOf, S.clubId));
+      }
+    } catch(e){}
+    try {
+      const c = S.continental;
+      if (c && !c.drawLogged && c.drawLines){
+        c.drawLogged = true;
+        const lines = c.drawLines.slice();
+        try {
+          const g = CONT.groupOf(c, S.clubId);
+          if (g){ const others = g.teams.map(t => CONT.nameOf ? CONT.nameOf(t) : t).filter(nm => nm !== CONT.nameOf(S.clubId)); lines.push(`يعني إيه بالنسبة لك: أنت في المجموعة ${g.name} مع ${others.join('، و')}. لازم تعدّي منهم عشان تكمّل.`); }
+        } catch(e){}
+        this.noteDraw(CONT.CONT_NAME, lines);
+      }
+    } catch(e){}
+    try {
+      const c = S.confed;
+      if (c && !c.drawLogged && c.drawLines){
+        c.drawLogged = true;
+        const lines = c.drawLines.slice();
+        try {
+          const g = CONFED.groupOf(c, CONFED.EGYPT);
+          if (g){ const others = g.nations.filter(nm => nm !== CONFED.EGYPT).map(nm => CONFED.nameOf(nm)); lines.push(`يعني إيه بالنسبة لمصر: في المجموعة ${g.name} مع ${others.join('، و')}.`); }
+        } catch(e){}
+        this.noteDraw(CONFED.CONFED_NAME, lines);
+      }
+    } catch(e){}
+    try {
+      const c = S.hostCup;
+      if (c && !c.drawLogged && c.drawLines){
+        c.drawLogged = true;
+        const lines = c.drawLines.slice();
+        try {
+          const g = HOST.groupOf(c, HOST.EGYPT);
+          if (g){ const others = g.nations.filter(nm => nm !== HOST.EGYPT).map(nm => HOST.nameOf(nm)); lines.push(`يعني إيه بالنسبة لمصر: في المجموعة ${g.name} مع ${others.join('، و')}، وكل ماتشاتها على أرضها.`); }
+        } catch(e){}
+        this.noteDraw(HOST.HOST_NAME, lines);
+      }
+    } catch(e){}
+    try {
+      const comps = S.world && S.world.comps ? S.world.comps : {};
+      for (const id of Object.keys(comps)){
+        const c = comps[id];
+        if (!c || c.drawLogged || !c.drawLines || !c.drawLines.length) continue;
+        c.drawLogged = true;
+        const lines = c.drawLines.slice();
+        const mine = (c.ties || []).find(t => t.home === S.clubId || t.away === S.clubId);
+        if (mine){
+          const opp = mine.home === S.clubId ? mine.away : mine.home;
+          lines.push(`يعني إيه بالنسبة لك: فريقك بيلعب ضد ${WORLD.nameOf(opp)}${mine.home === S.clubId ? '، والماتش على أرضك' : '، والماتش بره أرضك'}.`);
+        } else {
+          lines.push('يعني إيه بالنسبة لك: فريقك مش في النسخة دي، والبطولة ماشية لوحدها.');
+        }
+        this.noteDraw(c.name, lines);
+      }
+    } catch(e){}
+    try { L.save(S); } catch(e){}
+  }
+
+  sayDraws(){
+    const log = this.S.drawsLog || [];
+    if (!log.length){ this.narr.say('لسه مفيش قرعة اتعلنت. أول ما بطولة تتعمل قرعتها هتلاقيها هنا كورة كورة.'); return; }
+    const last = log[log.length - 1];
+    this.narr.say(`آخر قرعة: ${last.name}، واتعملت ${L.endsText(last.when)}.`);
+    try { STUDIO.occasionLines('draw').forEach(l => this.narr.say(l)); } catch(e){}
+    try { FED.announceDraw(last.name, []).slice(0, 1).forEach(l => this.narr.say(l)); } catch(e){}
+    last.lines.forEach(l => this.narr.say(l));
+    last.heard = true;
+    if (log.length > 1){
+      const others = log.slice(0, -1).slice(-4).reverse().map(d => `${d.name} (${L.endsText(d.when)})`);
+      this.narr.say(`وقبلها قرعات: ${others.join('، و')}. لو عايز تسمع واحدة منهم قول لي.`);
+    }
+    try { L.save(this.S); } catch(e){}
+  }
+
+  // القرعة اللي لسه ما سمعها: بتتقال لوحدها أول ما يرجع
+  speakNewDraw(){
+    const log = this.S.drawsLog || [];
+    const unheard = log.filter(d => !d.heard);
+    if (!unheard.length) return;
+    const d = unheard[unheard.length - 1];
+    this.narr.say(`قرعة ${d.name} اتعملت وانت مش موجود، وأنا بقولها لك كورة كورة.`);
+    try { STUDIO.occasionLines('draw').forEach(l => this.narr.say(l)); } catch(e){}
+    d.lines.forEach(l => this.narr.say(l));
+    d.heard = true;
+    try { L.save(this.S); } catch(e){}
   }
 
   // نتايج فاتتك: كل نتيجة اتحسبت لوحدها وانت مش موجود
