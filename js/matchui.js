@@ -424,6 +424,7 @@ export function installMatchUI(Game){
       const r = this.M.next();
       await this.playBeats(r.beats);
       this.updateCrowdMood();
+      try { this.sayMomentum(); } catch(e){}
       if (isDerby(this.M.sides[0].club.id, this.M.sides[1].club.id) && this.M.minute >= 70 && !this._derbySaid){
         this._derbySaid = true;
         const me = this.M.userSide;
@@ -556,6 +557,24 @@ export function installMatchUI(Game){
     this.narr.say('أحداث الماتش على الشاشة.');
   };
 
+  // الموميمنتم: لما اللعب يتحوّل معاك أو عليك، التعليق يقولها
+  Game.prototype.sayMomentum = function(){
+    const m = this.M;
+    if (!m) return;
+    if (!this._momSaid) this._momSaid = { up: false, down: false };
+    const mom = m.momentum || 0;
+    if (mom >= 25 && !this._momSaid.up){
+      this._momSaid.up = true; this._momSaid.down = false;
+      this.narr.say('اللعب بقى ماسك معاك. الجمهور حاسس بيها، والخصم بقى بيدافع.');
+    } else if (mom <= -25 && !this._momSaid.down){
+      this._momSaid.down = true; this._momSaid.up = false;
+      this.narr.say('اللعب ماسك مع الخصم. محتاج تهدّي اللعب وتوقف النزيف.');
+    } else if (Math.abs(mom) < 10 && (this._momSaid.up || this._momSaid.down)){
+      this._momSaid.up = false; this._momSaid.down = false;
+      this.narr.say('الماتش رجع متوازن، ومفيش حد ماسك اللعب دلوقتي.');
+    }
+  };
+
   Game.prototype.sayStatus = function(){
     if (!this.M){ this.narr.say('مفيش ماتش شغال.'); return; }
     const oppId = this.M.userSide === 0 ? this.M.sides[1].club.id : this.M.sides[0].club.id;
@@ -565,6 +584,8 @@ export function installMatchUI(Game){
       if (this.tv) line += ` البث على ${this.tv.channel.name}، ومعاك ${this.tv.commentator.name}.`;
       if (this.M.weather) line += ` والجو ${this.M.weather.name}.`;
       line += ` وخطتك ${this.M.tactic === 'press' ? 'ضغط عالي' : this.M.tactic === 'park' ? 'قافل ورا' : this.M.tactic === 'long' ? 'كورة طويلة' : 'متوازنة'}.`;
+      const mom = this.M.momentum || 0;
+      line += mom >= 25 ? ' واللعب ماسك معاك.' : mom <= -25 ? ' واللعب ماسك مع الخصم.' : ' واللعب متوازي.';
     } catch(e){}
     $('#match-last').textContent = line;
     this.narr.say(line);
@@ -580,6 +601,10 @@ export function installMatchUI(Game){
     const h = document.createElement('h3'); h.textContent = 'الخطة والجو'; box.appendChild(h);
     const w = m.weather || { name: 'جو صافي', note: '' };
     const p1 = document.createElement('p'); p1.textContent = `الجو: ${w.name} — ${w.note}.`; box.appendChild(p1);
+    const pMom = document.createElement('p');
+    const momNow = m.momentum || 0;
+    pMom.textContent = momNow >= 25 ? 'اللعب ماسك معاك دلوقتي.' : momNow <= -25 ? 'اللعب ماسك مع الخصم دلوقتي.' : 'اللعب متوازي دلوقتي.';
+    box.appendChild(pMom);
     const p2 = document.createElement('p'); p2.textContent = `خطتك دلوقتي: ${m.tactic === 'press' ? 'ضغط عالي' : m.tactic === 'park' ? 'قافل ورا' : m.tactic === 'long' ? 'كورة طويلة' : 'متوازن'}.`; box.appendChild(p2);
     const mk = (id, label, note) => {
       const b = document.createElement('button');
