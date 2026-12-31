@@ -46,22 +46,21 @@ export function postMatch(S, r){
   p.sackRisk = clamp(Math.round(risk), 0, 100);
 
   const lines = [];
-  lines.push(`الجمهور: ${p.fans} من 100${fansDelta > 0 ? '، وطلع' : fansDelta < 0 ? '، ونزل' : '، زي ما هو'}.`);
-  lines.push(`مجلس الإدارة: ${p.board} من 100، وصبره ${patience} من 3.`);
-  if (net !== 0) lines.push(`الفلوس: دخل ${moneyText(income)} وخرج ${moneyText(wages)}، يعني ${net >= 0 ? 'زيادة' : 'نقص'} ${moneyText(Math.abs(net))}. الميزانية بقت ${moneyText(S.money)}.`);
-  if (p.sackRisk >= 70) lines.push(`الضغط عليك عالي: خطر الإقالة ${p.sackRisk} من 100. محتاج نتايج على طول.`);
-  else if (p.sackRisk >= 45) lines.push(`فيه ضغط متوسط: خطر الإقالة ${p.sackRisk} من 100.`);
+  // كلام زي ما بني آدم بيحكي، مش أرقام
+  if (won) lines.push(diff >= 3 ? 'كسبت كسب كبير. الجمهور بقى معاك أكتر، والمجلس مبسوط.' : 'كسبت. الجمهور رضي، والمجلس مرتاح.');
+  else if (drew) lines.push('تعادلت. مفيش فرحة ولا زعل، والمجلس مستني منك أكتر.');
+  else lines.push(diff <= -3 ? 'خسرت خسارة كبيرة. الجمهور زعلان، والمجلس بدأ يزهق.' : 'خسرت. الجمهور زعلان شوية، والمجلس مش مرتاح.');
 
-  // إقالة حقيقية
-  if (p.sackRisk >= 92 && S.career && S.career.status === 'manager'){
-    const clubName = S.clubId || '';
-    S.career.status = 'free';
-    S.career.offers = null;
-    S.pressureFired = { club: clubName, at: Date.now() };
-    S.clubId = null;
-    S.match = null;
-    lines.push('مجلس الإدارة قرر يقيلك. العقد اتفسخ، وإنت دلوقتي مدرب من غير نادي. العروض اللي جاية هتوصلك في شاشة مجلس الإدارة.');
+  if (net !== 0){
+    if (net > 0) lines.push(moneyHint(S.money, wages) );
+    else lines.push('الفلوس قلت النهاردة، والمرتبات لسه بتتنزل كل جولة.');
   }
+
+  if (p.sackRisk >= 85) lines.push('إنت على حرف: خسارة كمان والمجلس بيدور على مدرب غيرك.');
+  else if (p.sackRisk >= 60) lines.push('الكرسي بقى سخن، ومحتاج نتيجة في الماتش الجاي.');
+  else if (p.sackRisk >= 35) lines.push('المجلس لسه صابر عليك، بس لو خسرت الجاي هيبدأ يزهق.');
+  else lines.push('الوضع مستقر، والمجلس سايبك تشتغل.');
+
   p.log.push({ at: Date.now(), fans: p.fans, board: p.board, risk: p.sackRisk });
   if (p.log.length > 20) p.log.shift();
   return { lines, fans: p.fans, board: p.board, risk: p.sackRisk, net, fired: p.sackRisk >= 92 };
@@ -76,12 +75,34 @@ export function moneyText(v){
 
 export function statusLines(S){
   const p = ensure(S);
+  const patience = (S.career && S.career.patience != null) ? S.career.patience : 3;
   const out = [];
-  out.push(`حالة الموسم. الجمهور ${p.fans} من 100، ومجلس الإدارة ${p.board} من 100، وصبره ${(S.career && S.career.patience != null) ? S.career.patience : 3} من 3.`);
-  out.push(`الميزانية ${moneyText(S.money || 0)}. سلسلة النتايج: ${p.streak > 0 ? p.streak + ' فوز ورا بعض' : p.streak < 0 ? Math.abs(p.streak) + ' خسارة ورا بعض' : 'متقطعة'}.`);
-  out.push(`خطر الإقالة ${p.sackRisk} من 100. ${p.sackRisk >= 70 ? 'ده خطر حقيقي، ومحتاج نتايج.' : p.sackRisk >= 45 ? 'الوضع مش مستقر.' : 'الوضع مستقر دلوقتي.'}`);
-  if (S.pressureFired) out.push('إنت دلوقتي مدرب من غير نادي بعد الإقالة. العروض بتوصلك في شاشة مجلس الإدارة.');
+  if (S.pressureFired) out.push('إنت مدرب من غير نادي بعد الإقالة. العروض بتوصلك في شاشة مجلس الإدارة.');
+  if (p.sackRisk >= 85) out.push('المجلس خلاص قرب يقيلك: محتاج فوز في الماتش الجاي.');
+  else if (p.sackRisk >= 60) out.push('المجلس مش مرتاح، والكرسي سخن. نتيجة وحشة كمان وممكن يمشيوك.');
+  else if (p.sackRisk >= 35) out.push(`المجلس لسه صابر عليك (${patience} تحذيرات فاضلة)، بس خسارة كمان وهيزهق.`);
+  else out.push('المجلس راضي عنك وسايبك تشتغل.');
+  out.push(moneyHint(S.money || 0, wageBill(S)));
+  if (p.streak > 1) out.push(`${p.streak} فوز ورا بعض، والجمهور مبسوط. كمّل كده.`);
+  else if (p.streak < -1) out.push(`${Math.abs(p.streak)} خسارة ورا بعض، والجمهور بدأ يفقد الأمل.`);
+  else if (p.fans >= 70) out.push('الجمهور معاك وبيدعمك.');
+  else if (p.fans <= 40) out.push('الجمهور زعلان، ومحتاج تكسبه تاني.');
   return out;
+}
+
+function wageBill(S){
+  try { const w = S && S.playerWages ? Object.keys(S.playerWages).reduce((a, k) => a + (S.playerWages[k] || 0), 0) : 0; return w; } catch(e){ return 0; }
+}
+
+// فلوسك معناها إيه عمليًا
+export function moneyHint(money, wages){
+  const m = Number(money) || 0;
+  const w = Number(wages) || 0;
+  if (m <= 0) return 'مفيش فلوس في الخزنة دلوقتي.';
+  const months = w > 0 ? m / w : null;
+  if (months != null && months < 1.5) return 'الفلوس اللي معاك بالعافية تغطي مرتبات الجولة الجاية.';
+  if (months != null && months < 4) return `معاك فلوس تكفي مرتبات حوالي ${Math.round(months)} جولات، ومش كفاية لصفقة كبيرة.`;
+  return 'معاك فلوس تكفي صفقة واحدة كبيرة، أو مرتبات كام شهر.';
 }
 
 export function mood(S){
