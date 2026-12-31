@@ -237,6 +237,26 @@ export class Match {
     return { ok: true, lines };
   }
 
+  // الخصم بيطلب مراجعة على هدفك: ممكن يتلغي لو فيه تسلل
+  opponentReview(userSide){
+    const recent = this.decisions.filter(d => d.side === userSide && d.kind === 'goal' && d.minute >= this.minute - 3);
+    if (!recent.length) return null;
+    const d = recent[recent.length - 1];
+    const bias = this.refBias || 0;
+    const flip = Math.random() < Math.max(0.2, Math.min(0.65, 0.4 + bias * 0.6));
+    const lines = [`الخصم طلب مراجعة على هدفك في الدقيقة ${d.minute}. الفار بيراجع...`];
+    if (flip){
+      this.score[userSide] = Math.max(0, this.score[userSide] - 1);
+      const g = this.sides[userSide].goals;
+      if (g.length) g.pop();
+      this._log(`${this.minute}′ الفار لغى هدفك في الدقيقة ${d.minute}`);
+      lines.push(`الفار لغى الهدف! تسلل في بداية الهجمة، والنتيجة بقت ${this.score[0]} مقابل ${this.score[1]}.`);
+    } else {
+      lines.push(`المراجعة خلصت: الهدف صحيح، والنتيجة زي ما هي ${this.score[0]} مقابل ${this.score[1]}.`);
+    }
+    return lines;
+  }
+
   _mom(delta){
     this.momentum = Math.max(-100, Math.min(100, (this.momentum || 0) + delta));
     return this.momentum;
