@@ -627,12 +627,21 @@ export function installMatchUI(Game){
     const m = this.M;
     if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
     if (m.done){ this.narr.say('الماتش خلص، مفيش مراجعة.'); return; }
+    // المراجعة لازم تتسمع على طول: بنوقف اللعب والكلام، بنقول المراجعة والقرار، وبعدين نكمّل
+    const wasPaused = this.paused;
+    this.paused = true;
+    try { this.narr.stop(); } catch(e){}
     const r = m.requestReview(m.userSide);
-    if (!r.ok){ this.narr.say(r.text); return; }
-    this.narr.say(r.lines);
-    this.sound.whistle && this.sound.whistle(0.35);
-    this.updateScoreline();
-    this.saveMatch();
+    const lines = r.ok ? r.lines : [r.text];
+    try { this.sound.whistle && this.sound.whistle(0.35); } catch(e){}
+    try { this.sound.play3d && this.sound.play3d('whistle', 0); } catch(e){}
+    const finish = () => {
+      this.updateScoreline();
+      try { this.saveMatch(); } catch(e){}
+      if (!wasPaused){ this.paused = false; this.loop(); }
+    };
+    const pr = this.narr.say(lines);
+    if (pr && pr.then) pr.then(finish).catch(finish); else finish();
   };
 
   Game.prototype.showTactic = function(){
