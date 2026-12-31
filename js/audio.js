@@ -135,6 +135,105 @@ export class Sound {
     g.linearRampToValueAtTime(target, t + 1.2);
   }
 
+  // ---------- صوت مجسم (3D) ----------
+  // بيستخدم PannerNode بـ HRTF لو المتصفح بيدعمه، وإلا StereoPanner، وإلا بيرجع للصوت العادي.
+  initSpatial(){
+    if (this._spatialTried) return this._spatial;
+    this._spatialTried = true;
+    this._spatial = false;
+    try {
+      if (!this.ctx) return false;
+      const bus = this.ctx.createGain();
+      bus.gain.value = (this.spatialLevel != null ? this.spatialLevel : 0.9);
+      bus.connect(this.master || this.ctx.destination);
+      this._spatialBus = bus;
+      if (this.ctx.createPanner){
+        const p = this.ctx.createPanner();
+        p.panningModel = 'HRTF';
+        p.distanceModel = 'inverse';
+        p.refDistance = 1;
+        p.maxDistance = 14;
+        p.rolloffFactor = 0.7;
+        p.connect(bus);
+        this._panner = p;
+        this._spatial = true;
+      } else if (this.ctx.createStereoPanner){
+        const sp = this.ctx.createStereoPanner();
+        sp.connect(bus);
+        this._stereo = sp;
+        this._spatial = true;
+      }
+    } catch(e){ this._spatial = false; }
+    return this._spatial;
+  }
+
+  setSpatial(pan, depth){
+    try {
+      const x = Math.max(-4, Math.min(4, (pan || 0) * 3));
+      const z = -(depth == null ? 2.5 : depth);
+      if (this._panner){
+        if (this._panner.positionX){
+          this._panner.positionX.value = x;
+          this._panner.positionY.value = 0.4;
+          this._panner.positionZ.value = z;
+        } else if (this._panner.setPosition){
+          this._panner.setPosition(x, 0.4, z);
+        }
+      } else if (this._stereo){
+        this._stereo.pan.value = Math.max(-1, Math.min(1, pan || 0));
+      }
+    } catch(e){}
+  }
+
+  // نوع الصوت: shot / whistle / goal / pass، و pan من -1 (شمال) لـ +1 (يمين)
+  play3d(kind, pan){
+    if (this.enabled === false) return false;
+    if (!this.ctx) return false;
+    if (this.spatial3d === false) return false;
+    if (!this.initSpatial()) return false;
+    const now = this.ctx.currentTime;
+    try {
+      this.setSpatial(pan, kind === 'goal' ? 1.4 : kind === 'whistle' ? 3.2 : 2.4);
+      const dest = this._panner || this._stereo || (this.master || this.ctx.destination);
+      if (kind === 'whistle'){
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'square'; o.frequency.value = 2100;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        o.connect(g); g.connect(dest); o.start(now); o.stop(now + 0.3);
+        return true;
+      }
+      if (kind === 'goal'){
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(180, now);
+        o.frequency.exponentialRampToValueAtTime(90, now + 0.5);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.3, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+        o.connect(g); g.connect(dest); o.start(now); o.stop(now + 0.65);
+        return true;
+      }
+      // تسديدة أو تمريرة: نويز قصير
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise || this._makeNoise(0.4);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = kind === 'pass' ? 700 : 1400;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(kind === 'pass' ? 0.09 : 0.2, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'pass' ? 0.18 : 0.3));
+      src.connect(bp); bp.connect(g); g.connect(dest);
+      src.start(now); src.stop(now + 0.35);
+      return true;
+    } catch(e){ return false; }
+  }
+
+  setSpatialLevel(v){
+    this.spatialLevel = Math.max(0, Math.min(1, v));
+    try { if (this._spatialBus) this._spatialBus.gain.value = this.spatialLevel; } catch(e){}
+  }
+
   crowdSwell(peak = 0.35, dur = 2.2){
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
