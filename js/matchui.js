@@ -1137,8 +1137,15 @@ export function installMatchUI(Game){
         const n = CAREER.addInjury(this.S, hurt.name, this.S.clubId, 1 + Math.floor(Math.random() * 4));
         L.save(this.S);
         await this.narr.say(`${hurt.name} اتصاب${n >= 3 ? ' إصابة قوية' : ''} في الماتش، وهيفضل بره ${n} ${n === 1 ? 'جولة' : 'جولات'}.`);
+        await this.narr.say('عندك قرار: تسيبه ياخد العلاج كامل، أو ترجّعه بسرعة من زرار الإصابات وتخاطر.');
       }
     }
+    // اللي رجع بسرعة ممكن يتصاب تاني
+    try {
+      const rr = CAREER.afterMatchRushed(this.S, (meSide.xi || []).map(p => p.name));
+      L.save(this.S);
+      if (rr) await this.narr.say(rr.text);
+    } catch(e){}
     // مساءلة: بنسجّل اللي حصل في الماتش
     try {
       let worst = null, worstRating = 99;
