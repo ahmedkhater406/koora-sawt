@@ -65,10 +65,17 @@ export class Game {
 
   show(id, { focus = true, speak = null } = {}){
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + id; });
-    if (focus){
-      const h = document.querySelector('#screen-' + id + ' h2');
-      if (h) h.focus();
-    }
+    const h = document.querySelector('#screen-' + id + ' h2');
+    if (focus && h) h.focus();
+    // في وضع قارئ الشاشة: عنوان الشاشة الجديدة بيتقال دايًا،
+    // عشان مفيش شاشة تفتح في صمت لو السطور التفصيلية اتأخرت أو اتلغت.
+    try {
+      if (this.narr && this.narr.mode === 'sr' && h && id !== this._lastAnnouncedScreen){
+        this._lastAnnouncedScreen = id;
+        const title = (h.textContent || '').trim();
+        if (title) this.narr.say(title);
+      }
+    } catch(e){}
     if (speak) this.narr.say(speak);
   }
 
@@ -76,6 +83,8 @@ export class Game {
     const S = this.S;
     $('#btn-mode-sr').addEventListener('click', () => this._setMode('sr'));
     $('#btn-mode-tts').addEventListener('click', () => this._setMode('tts'));
+    const bmsound = $('#btn-mode-sound'); if (bmsound) bmsound.addEventListener('click', () => this.renderSound());
+    const bsn = $('#btn-sound'); if (bsn) bsn.addEventListener('click', () => this.renderSound());
     $('#btn-quick').addEventListener('click', () => this.startFriendly());
     $('#btn-resume').addEventListener('click', () => this.resumeMatch());
     $('#btn-next-league').addEventListener('click', () => { this.kind = 'league'; this.playCompetitionMatch(false); });
@@ -192,18 +201,54 @@ export class Game {
     } catch(e){}
   }
 
-  async _setMode(mode){
-    this.S.mode = mode;
-    this.S.seenWelcome = true;
-    this.narr.setMode(mode);
-    L.save(this.S);
-    await this.sound.unlock();
-    if (mode === 'tts'){
-      this.narr.say('تمام، صوت اللعبة هو اللي هيقرأ لك. يلا نبدأ.');
-    }
-    if (!this.S.clubId) this.renderBoard();
-    else this.show('home');
-    this.maybeInstallHint();
+  // اختيار مين يقرأ. أي حاجة هنا ممكن تفشل على جهاز معين، فكل خطوة معزولة:
+  // التأكيد بيتقال الأول، وبعدين ننتقل للشاشة اللي بعدها، وأي فشل ما بيوقفش اللعبة.
+  _setMode(mode){
+    const m = mode === 'sr' ? 'sr' : 'tts';
+    try { this.S.mode = m; this.S.seenWelcome = true; L.save(this.S); } catch(e){}
+    try { this.narr.setMode(m); } catch(e){}
+    try { this.narr.setRate(this.S.rate || 1); } catch(e){}
+    // تأكيد صريح بصوت عالي، في الوضعين
+    const confirm = m === 'sr'
+      ? 'تمام. قارئ الشاشة هو اللي هيقرأ لك. هسيب القراءة ليه، وأنا هبعتله كل كلام اللعبة. دلوقتي هنختار فريقك.'
+      : 'تمام. صوت اللعبة هو اللي هيقرأ لك. دلوقتي هنختار فريقك.';
+    this.announceNow(confirm);
+    // فتح الصوت في الخلفية، ومن غير ما نستنى (ممكن يفشل على أجهزة قديمة)
+    try { const p = this.sound.unlock(); if (p && p.catch) p.catch(() => {}); } catch(e){}
+    // الانتقال بعد لحظة عشان قارئ الشاشة يخلص التأكيد قبل ما الشاشة تتغيّر
+    setTimeout(() => {
+      try {
+        if (!this.S.clubId) this.renderBoard();
+        else this.show('home');
+      } catch(e){
+        try { this.show('home'); } catch(e2){}
+      }
+      try { this.maybeInstallHint(); } catch(e){}
+    }, 900);
+    return false;
+  }
+
+  // تبديل وضع القراءة من غير ما نسيب شاشة الصوت
+  setModeOnly(mode){
+    const m = mode === 'sr' ? 'sr' : 'tts';
+    try { this.S.mode = m; L.save(this.S); } catch(e){}
+    try { this.narr.setMode(m); } catch(e){}
+    this.announceNow(m === 'sr' ? 'تمام. قارئ الشاشة هو اللي بيقرأ دلوقتي.' : 'تمام. صوت اللعبة هو اللي بيقرأ دلوقتي.');
+  }
+
+  // كلام فوري في منطقة القراءة (assertive) عشان يتسمع مهما كان قارئ الشاشة مشغول
+  announceNow(text){
+    if (!text) return;
+    try {
+      const live = document.getElementById('live');
+      if (live){
+        live.setAttribute('aria-live', 'assertive');
+        live.textContent = '';
+        setTimeout(() => { live.textContent = text; }, 30);
+        setTimeout(() => { try { live.setAttribute('aria-live', 'polite'); } catch(e){} }, 1200);
+      }
+    } catch(e){}
+    try { this.narr.say(text); } catch(e){}
   }
 
   // أول كلام في اللعبة: بيتبعت لقارئ الشاشة ولصوت اللعبة مع بعض، عشان مهما كان الجهاز الصوت ما يسكتش
@@ -2536,6 +2581,33 @@ export class Game {
       try { const sq = squadFor(oppId) || []; const best = sq.slice().sort((a, b) => (b.rating || 0) - (a.rating || 0))[0]; if (best) starName = best.name; } catch(e){}
       if (mine) this.narr.say(`إنت أقوى منه في ${mine.att > opp.att ? 'الهجوم' : mine.mid > opp.mid ? 'الوسط' : 'الدفاع'}، وخد بالك من ${starName}.`);
     } catch(e){ this.narr.say('مش قادر أطلع تقرير الخصم.'); }
+  }
+
+  // ---------- الصوت والقراءة ----------
+  renderSound(msg){
+    const body = $('#sound-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const S = this.S;
+    const modeName = S.mode === 'sr' ? 'قارئ الشاشة' : 'صوت اللعبة';
+    const rate = S.rate || 1;
+    const vol = Math.round((S.voiceVolume != null ? S.voiceVolume : 0.8) * 100);
+    body.appendChild(el('p', 'card', `الصوت الحالي: ${modeName}. سرعة الكلام ${rate.toFixed(2)}. صوت الكلام ${vol} من 100.`));
+    const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); body.appendChild(b); return b; };
+    mk('خلي قارئ الشاشة يقرأ لي', () => { this.setModeOnly('sr'); this.renderSound('تمام. قارئ الشاشة هو اللي بيقرأ.'); });
+    mk('خلي صوت اللعبة يقرأ لي', () => { this.setModeOnly('tts'); this.renderSound('تمام. صوت اللعبة هو اللي بيقرأ.'); });
+    mk('سرعة أبطأ', () => { S.rate = Math.max(0.6, Math.round((rate - 0.1) * 100) / 100); this.narr.setRate(S.rate); L.save(S); this.renderSound(`السرعة بقت ${S.rate.toFixed(2)}.`); }, 'secondary');
+    mk('سرعة أسرع', () => { S.rate = Math.min(1.5, Math.round((rate + 0.1) * 100) / 100); this.narr.setRate(S.rate); L.save(S); this.renderSound(`السرعة بقت ${S.rate.toFixed(2)}.`); }, 'secondary');
+    mk('صوت الكلام أعلى', () => { S.voiceVolume = Math.min(1, Math.round(((S.voiceVolume != null ? S.voiceVolume : 0.8) + 0.1) * 100) / 100); this.narr.setVolume(S.voiceVolume); L.save(S); this.renderSound(`صوت الكلام بقى ${Math.round(S.voiceVolume * 100)} من 100.`); }, 'secondary');
+    mk('صوت الكلام أوطى', () => { S.voiceVolume = Math.max(0.1, Math.round(((S.voiceVolume != null ? S.voiceVolume : 0.8) - 0.1) * 100) / 100); this.narr.setVolume(S.voiceVolume); L.save(S); this.renderSound(`صوت الكلام بقى ${Math.round(S.voiceVolume * 100)} من 100.`); }, 'secondary');
+    mk('جرّب الصوت دلوقتي', () => { this.announceNow('ده صوت القراءة الحالي. لو سمعت السطر ده يبقى الصوت شغال تمام.'); }, 'secondary');
+    const back = el('button', 'big secondary', 'رجوع للقائمة');
+    back.type = 'button'; back.addEventListener('click', () => this.show(this.S.clubId ? 'home' : 'welcome'));
+    body.appendChild(back);
+    this.show('sound', { focus: true });
+    const line = msg || `الصوت والقراءة. الصوت الحالي ${modeName}، وسرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100.`;
+    this.narr.say(line);
+    L.save(S);
   }
 
   // ---------- القنوات الناقلة ----------
