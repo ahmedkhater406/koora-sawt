@@ -314,6 +314,35 @@ export function installMatchUI(Game){
     this.loop();
   };
 
+  // ---------- مصدر واحد للحقيقة ----------
+  // أي زرار بيسأل "فيه ماتش شغال؟" لازم يسأل هنا، مش يقرا نسخة تانية.
+  Game.prototype.currentMatch = function(){
+    const m = this.M;
+    if (m && !m.done) return m;
+    return null;
+  };
+
+  // فريق البث: لو مش متسجل (ماتش مكمّل من حفظ قديم مثلًا) بنبنيه من الماتش الحالي
+  Game.prototype.ensureTv = function(){
+    const m = this.currentMatch();
+    if (!m) return null;
+    if (this.tv && this.tv.channel) return this.tv;
+    try {
+      const key = this.mode === 'league' ? 'league' : this.mode === 'cup' ? 'cup' : this.mode === 'intl' ? 'intl'
+        : this.mode === 'world' ? 'world' : this.mode === 'cont' ? 'cont' : this.mode === 'confed' ? 'confed'
+        : this.mode === 'host' ? 'host' : this.mode === 'super' ? 'super' : 'league';
+      const ed = (this.S.league && this.S.league.round) ? this.S.league.round : 0;
+      this.tv = TV.pickFor(key, ed);
+      this.tv.place = m.sides[0].club ? m.sides[0].club.stadium : '';
+      this.tv.weather = m.weather || null;
+      this.tv.isHome = m.userSide === 0;
+      const meClub = m.sides[m.userSide].club, opClub = m.sides[1 - m.userSide].club;
+      const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
+      this.tv.myRating = rate(meClub); this.tv.oppRating = rate(opClub);
+    } catch(e){ return null; }
+    return this.tv;
+  };
+
   Game.prototype.matchSquad = function(){
     const sq = CAREER.ensurePlayers(this.S);
     const un = CAREER.unsettledNames(this.S);
@@ -377,6 +406,8 @@ export function installMatchUI(Game){
     }
     this.sound.unlock();
     this.sound.startCrowd();
+    this.paused = false; this.overlay = false; this.busy = false;
+    try { this.ensureTv(); } catch(e){}
     this.updateScoreline();
     const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false;
     this.show('match', { focus: false });
@@ -635,7 +666,7 @@ export function installMatchUI(Game){
   };
 
   Game.prototype.sayStatus = function(){
-    if (!this.M){ this.narr.say('مفيش ماتش شغال.'); return; }
+    if (!this.currentMatch()){ this.sayNow(['مفيش ماتش شغال دلوقتي.']); return; }
     const oppId = this.M.userSide === 0 ? this.M.sides[1].club.id : this.M.sides[0].club.id;
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     let line = statusLine(this.M.summary()) + ` الخصم بيلعب ${st.name}.`;
@@ -654,9 +685,10 @@ export function installMatchUI(Game){
   // طلب مراجعة من الفار في نص الماتش: بيتقال المراجعة والقرار
   // البث والتوقعات عند الطلب: أي وقت، من غير ما نغيّر حالة الماتش
   Game.prototype.sayBroadcast = function(){
-    const tv = this.tv;
-    if (!tv || !tv.channel){
-      this.narr.say('مفيش ماتش شغال دلوقتي. البث بيتقال جوه الماتش.');
+    const m = this.currentMatch();
+    const tv = m ? this.ensureTv() : null;
+    if (!m || !tv || !tv.channel){
+      this.sayNow(['مفيش ماتش شغال دلوقتي. البث بيتقال جوه الماتش.']);
       return;
     }
     const wasPaused = this.paused;
@@ -678,17 +710,16 @@ export function installMatchUI(Game){
 
   // قرارات الحكم: أي وقت في الماتش
   Game.prototype.sayDecisions = function(){
-    const m = this.M;
-    if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
+    const m = this.currentMatch();
+    if (!m){ this.sayNow(['مفيش ماتش شغال دلوقتي.']); return; }
     const lines = m.decisionLog();
     if (!lines.length){ this.sayNow(['مفيش قرارات لسه في الماتش.']); return; }
     this.sayNow(['قرارات الحكم في الماتش:'].concat(lines));
   };
 
   Game.prototype.requestVarReview = function(){
-    const m = this.M;
-    if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
-    if (m.done){ this.narr.say('الماتش خلص، مفيش مراجعة.'); return; }
+    const m = this.currentMatch();
+    if (!m){ this.sayNow(['مفيش ماتش شغال دلوقتي.']); return; }
     // المراجعة لازم تتسمع على طول: بنوقف اللعب والكلام، بنقول المراجعة والقرار، وبعدين نكمّل
     const wasPaused = this.paused;
     this.paused = true;
@@ -711,8 +742,8 @@ export function installMatchUI(Game){
   };
 
   Game.prototype.showTactic = function(){
-    const m = this.M;
-    if (!m){ return; }
+    const m = this.currentMatch();
+    if (!m){ this.sayNow(['مفيش ماتش شغال دلوقتي.']); return; }
     this.overlay = true; this.paused = true;
     const box = $('#match-actions');
     box.innerHTML = '';
