@@ -44,6 +44,8 @@ export class Match {
     // الموميمنتم: مين ماسك اللعب دلوقتي. بيزيد مع الهدف والفرص وبيقل مع الكروت،
     // وبيأثر على القوة والتسديد، وبيتصفّر بالتدريج لو مفيش حاجة بتحصل.
     this.momentum = 0;
+    // فورم اللاعيبة: بيرفع أو ينزّل قوة الفريق في الماتش
+    this.formMod = [0, 0];
     this._usedLines = new Map();
     // قرارات قابلة للمراجعة: آخر الأحداث المهمة في الماتش
     this.decisions = [];
@@ -111,6 +113,8 @@ export class Match {
       else if (this.tactic === 'long') base += part === 'att' ? 3 : part === 'mid' ? -3 : 1;
     }
     // الموميمنتم: اللي ماسك اللعب بيلعب أسرع وأجرأ
+    const fm = (this.formMod && this.formMod[side]) || 0;
+    if (fm) base = base * (1 + fm);
     const mom = this.momentum || 0;
     if (mom) base += (side === this.userSide ? mom : -mom) / 12;
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
