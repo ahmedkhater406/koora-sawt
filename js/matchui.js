@@ -558,6 +558,16 @@ export function installMatchUI(Game){
   };
 
   // الموميمنتم: لما اللعب يتحوّل معاك أو عليك، التعليق يقولها
+  Game.prototype._varyMom = function(key, arr){
+    if (!this._momUsed) this._momUsed = {};
+    const used = this._momUsed[key] || (this._momUsed[key] = new Set());
+    let pool = arr.filter(x => !used.has(x));
+    if (!pool.length){ used.clear(); pool = arr.slice(); }
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    used.add(chosen);
+    return chosen;
+  };
+
   Game.prototype.sayMomentum = function(){
     const m = this.M;
     if (!m) return;
@@ -565,13 +575,25 @@ export function installMatchUI(Game){
     const mom = m.momentum || 0;
     if (mom >= 25 && !this._momSaid.up){
       this._momSaid.up = true; this._momSaid.down = false;
-      this.narr.say('اللعب بقى ماسك معاك. الجمهور حاسس بيها، والخصم بقى بيدافع.');
+      this.narr.say(this._varyMom('up', [
+        'اللعب بقى ماسك معاك. الجمهور حاسس بيها، والخصم بقى بيدافع.',
+        'ال momentum معاك دلوقتي. الفريق بقى أخطر، والخصم بيتراجع.',
+        'إنت اللي ماسك الماتش دلوقتي، والفرص بتيجي ورا بعضها.'
+      ]));
     } else if (mom <= -25 && !this._momSaid.down){
       this._momSaid.down = true; this._momSaid.up = false;
-      this.narr.say('اللعب ماسك مع الخصم. محتاج تهدّي اللعب وتوقف النزيف.');
+      this.narr.say(this._varyMom('down', [
+        'اللعب ماسك مع الخصم. محتاج تهدّي اللعب وتوقف النزيف.',
+        'الخصم بقى هو اللي ماسك اللعب، ومحتاج تقفل المساحات.',
+        'ال momentum راح للخصم. وقّف الكورة شوية وارجع للتنظيم.'
+      ]));
     } else if (Math.abs(mom) < 10 && (this._momSaid.up || this._momSaid.down)){
       this._momSaid.up = false; this._momSaid.down = false;
-      this.narr.say('الماتش رجع متوازن، ومفيش حد ماسك اللعب دلوقتي.');
+      this.narr.say(this._varyMom('even', [
+        'الماتش رجع متوازن، ومفيش حد ماسك اللعب دلوقتي.',
+        'اللعب اتوازن تاني، والكرة بقت في النص.',
+        'مفيش فريق ماسك اللعب دلوقتي، والماتش مفتوح.'
+      ]));
     }
   };
 
