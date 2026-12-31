@@ -59,6 +59,9 @@ export class Narrator {
   setVolume(v){ this.volume = Math.max(0.1, Math.min(1, v)); }
 
   stop(){
+    // لازم نرجّع أي وعد مستني، وإلا اللي بينتظر الكلام يفضل معلّق للأبد
+    try { for (const job of this.queue){ try { job.resolve(); } catch(e){} } } catch(e){}
+    if (this._currentJob){ try { this._currentJob.resolve(); } catch(e){} this._currentJob = null; }
     this.queue = [];
     this.busy = false;
     try { if (this.live) this.live.textContent = ''; } catch(e){}
@@ -112,10 +115,12 @@ export class Narrator {
     const job = this.queue.shift();
     if (!job){ this.busy = false; return; }
     this.busy = true;
+    this._currentJob = job;
     for (const line of job.lines){
       await this._utter(line, job);
     }
     this.busy = false;
+    this._currentJob = null;
     job.resolve();
     if (this.queue.length) this._next();
   }
