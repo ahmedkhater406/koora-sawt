@@ -81,8 +81,7 @@ export class Game {
 
   _wire(){
     const S = this.S;
-    $('#btn-mode-sr').addEventListener('click', () => this._setMode('sr'));
-    $('#btn-mode-tts').addEventListener('click', () => this._setMode('tts'));
+    const bstart = $('#btn-start'); if (bstart) bstart.addEventListener('click', () => this.startGame());
     const bmsound = $('#btn-mode-sound'); if (bmsound) bmsound.addEventListener('click', () => this.renderSound());
     const bsn = $('#btn-sound'); if (bsn) bsn.addEventListener('click', () => this.renderSound());
     $('#btn-quick').addEventListener('click', () => this.startFriendly());
@@ -201,39 +200,28 @@ export class Game {
     } catch(e){}
   }
 
-  // اختيار مين يقرأ. أي حاجة هنا ممكن تفشل على جهاز معين، فكل خطوة معزولة:
-  // التأكيد بيتقال الأول، وبعدين ننتقل للشاشة اللي بعدها، وأي فشل ما بيوقفش اللعبة.
-  _setMode(mode){
-    const m = mode === 'sr' ? 'sr' : 'tts';
-    try { this.S.mode = m; this.S.seenWelcome = true; L.save(this.S); } catch(e){}
-    try { this.narr.setMode(m); } catch(e){}
+  // مفيش اختيار للصوت: اللعبة بتتقرأ بقارئ الشاشة على طول.
+  startGame(){
+    try { this.S.mode = 'sr'; this.S.seenWelcome = true; L.save(this.S); } catch(e){}
+    try { this.narr.setMode('sr'); } catch(e){}
     try { this.narr.setRate(this.S.rate || 1); } catch(e){}
-    // تأكيد صريح بصوت عالي، في الوضعين
-    const confirm = m === 'sr'
-      ? 'تمام. قارئ الشاشة هو اللي هيقرأ لك. هسيب القراءة ليه، وأنا هبعتله كل كلام اللعبة. دلوقتي هنختار فريقك.'
-      : 'تمام. صوت اللعبة هو اللي هيقرأ لك. دلوقتي هنختار فريقك.';
-    this.announceNow(confirm);
-    // فتح الصوت في الخلفية، ومن غير ما نستنى (ممكن يفشل على أجهزة قديمة)
-    try { const p = this.sound.unlock(); if (p && p.catch) p.catch(() => {}); } catch(e){}
-    // الانتقال بعد لحظة عشان قارئ الشاشة يخلص التأكيد قبل ما الشاشة تتغيّر
+    try { this.narr.setVolume(this.S.voiceVolume != null ? this.S.voiceVolume : 0.8); } catch(e){}
+    this.announceNow('يلا بينا. هنختار فريقك دلوقتي.');
+    try { const pr = this.sound.unlock(); if (pr && pr.catch) pr.catch(() => {}); } catch(e){}
     setTimeout(() => {
       try {
         if (!this.S.clubId) this.renderBoard();
         else this.show('home');
-      } catch(e){
-        try { this.show('home'); } catch(e2){}
-      }
+      } catch(e){ try { this.show('home'); } catch(e2){} }
       try { this.maybeInstallHint(); } catch(e){}
-    }, 900);
+    }, 800);
     return false;
   }
 
   // تبديل وضع القراءة من غير ما نسيب شاشة الصوت
-  setModeOnly(mode){
-    const m = mode === 'sr' ? 'sr' : 'tts';
-    try { this.S.mode = m; L.save(this.S); } catch(e){}
-    try { this.narr.setMode(m); } catch(e){}
-    this.announceNow(m === 'sr' ? 'تمام. قارئ الشاشة هو اللي بيقرأ دلوقتي.' : 'تمام. صوت اللعبة هو اللي بيقرأ دلوقتي.');
+  setModeOnly(){
+    try { this.S.mode = 'sr'; L.save(this.S); } catch(e){}
+    try { this.narr.setMode('sr'); } catch(e){}
   }
 
   // كلام فوري في منطقة القراءة (assertive) عشان يتسمع مهما كان قارئ الشاشة مشغول
@@ -261,25 +249,19 @@ export class Game {
   }
 
   boot(){
-    // لو الجهاز مفيهوش صوت عربي، نرجع لقارئ الشاشة أحسن من تعليق مقطوع
-    if (this.S.mode === 'tts' && this.narr.supported){
-      const voices = window.speechSynthesis.getVoices() || [];
-      if (voices.length && !this.narr.voice){
-        this.S.mode = 'sr';
-        this.S.noArabicVoice = true;
-        L.save(this.S);
-      }
-    }
-    this.narr.setMode(this.S.mode);
+    // وضع واحد بس: قارئ الشاشة. مفيش اختيار ومفيش صوت لعبة بديل.
+    this.S.mode = 'sr';
+    try { L.save(this.S); } catch(e){}
+    this.narr.setMode('sr');
     this.narr.setRate(this.S.rate);
     this.narr.setVolume(this.S.voiceVolume != null ? this.S.voiceVolume : 0.8);
     this.sound.setVolume(this.S.volume);
     let bootNews = [];
     try { bootNews = this.catchUpTournaments(); } catch(e){ bootNews = []; }
     if (!this.S.clubId){
-      if (this.S.mode && this.S.seenWelcome) this.renderBoard();
+      if (this.S.seenWelcome) this.renderBoard();
       else this.show('welcome', { focus: true });
-      this.firstWords('أهلًا بيك في كورة صوت. اللعبة جاهزة. اختار مين يقرأ لك التعليق: قارئ الشاشة، ولا صوت اللعبة.');
+      this.firstWords('أهلًا بيك في كورة صوت. اللعبة بتتكلم معاك من خلال قارئ الشاشة. شغّل قارئ الشاشة ودوس ابدأ.');
       setTimeout(() => this.syncServer(), 0);
       bootNews.forEach(n => this.narr.say(n));
       this._startTournamentClock();
@@ -2589,13 +2571,10 @@ export class Game {
     if (!body) return;
     body.innerHTML = '';
     const S = this.S;
-    const modeName = S.mode === 'sr' ? 'قارئ الشاشة' : 'صوت اللعبة';
     const rate = S.rate || 1;
     const vol = Math.round((S.voiceVolume != null ? S.voiceVolume : 0.8) * 100);
-    body.appendChild(el('p', 'card', `الصوت الحالي: ${modeName}. سرعة الكلام ${rate.toFixed(2)}. صوت الكلام ${vol} من 100.`));
+    body.appendChild(el('p', 'card', `القراءة عن طريق قارئ الشاشة. سرعة الكلام ${rate.toFixed(2)}. صوت الكلام ${vol} من 100.`));
     const mk = (label, fn, cls) => { const b = el('button', 'big ' + (cls || ''), label); b.type = 'button'; b.addEventListener('click', fn); body.appendChild(b); return b; };
-    mk('خلي قارئ الشاشة يقرأ لي', () => { this.setModeOnly('sr'); this.renderSound('تمام. قارئ الشاشة هو اللي بيقرأ.'); });
-    mk('خلي صوت اللعبة يقرأ لي', () => { this.setModeOnly('tts'); this.renderSound('تمام. صوت اللعبة هو اللي بيقرأ.'); });
     mk('سرعة أبطأ', () => { S.rate = Math.max(0.6, Math.round((rate - 0.1) * 100) / 100); this.narr.setRate(S.rate); L.save(S); this.renderSound(`السرعة بقت ${S.rate.toFixed(2)}.`); }, 'secondary');
     mk('سرعة أسرع', () => { S.rate = Math.min(1.5, Math.round((rate + 0.1) * 100) / 100); this.narr.setRate(S.rate); L.save(S); this.renderSound(`السرعة بقت ${S.rate.toFixed(2)}.`); }, 'secondary');
     mk('صوت الكلام أعلى', () => { S.voiceVolume = Math.min(1, Math.round(((S.voiceVolume != null ? S.voiceVolume : 0.8) + 0.1) * 100) / 100); this.narr.setVolume(S.voiceVolume); L.save(S); this.renderSound(`صوت الكلام بقى ${Math.round(S.voiceVolume * 100)} من 100.`); }, 'secondary');
@@ -2605,7 +2584,7 @@ export class Game {
     back.type = 'button'; back.addEventListener('click', () => this.show(this.S.clubId ? 'home' : 'welcome'));
     body.appendChild(back);
     this.show('sound', { focus: true });
-    const line = msg || `الصوت والقراءة. الصوت الحالي ${modeName}، وسرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100.`;
+    const line = msg || `السرعة وصوت القراءة. سرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100.`;
     this.narr.say(line);
     L.save(S);
   }
