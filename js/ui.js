@@ -186,6 +186,7 @@ export class Game {
     $('#btn-status').addEventListener('click', () => this.sayStatus());
     $('#btn-lineup').addEventListener('click', () => this.showLineup());
     const btg = $('#btn-tactic'); if (btg) btg.addEventListener('click', () => this.showTactic());
+    const bvr = $('#btn-var'); if (bvr) bvr.addEventListener('click', () => this.requestVarReview());
     $('#btn-quit').addEventListener('click', () => this.quitMatch());
     $('#btn-pause').addEventListener('click', () => this.togglePause());
   }
@@ -256,6 +257,7 @@ export class Game {
     this.narr.setRate(this.S.rate);
     this.narr.setVolume(this.S.voiceVolume != null ? this.S.voiceVolume : 0.8);
     this.sound.setVolume(this.S.volume);
+    try { this.sound.spatial3d = this.S.spatial3d !== false; this.sound.setSpatialLevel(this.S.spatialLevel != null ? this.S.spatialLevel : 0.9); } catch(e){}
     let bootNews = [];
     try { bootNews = this.catchUpTournaments(); } catch(e){ bootNews = []; }
     if (!this.S.clubId){
@@ -2579,6 +2581,15 @@ export class Game {
     mk('سرعة أسرع', () => { S.rate = Math.min(1.5, Math.round((rate + 0.1) * 100) / 100); this.narr.setRate(S.rate); L.save(S); this.renderSound(`السرعة بقت ${S.rate.toFixed(2)}.`); }, 'secondary');
     mk('صوت الكلام أعلى', () => { S.voiceVolume = Math.min(1, Math.round(((S.voiceVolume != null ? S.voiceVolume : 0.8) + 0.1) * 100) / 100); this.narr.setVolume(S.voiceVolume); L.save(S); this.renderSound(`صوت الكلام بقى ${Math.round(S.voiceVolume * 100)} من 100.`); }, 'secondary');
     mk('صوت الكلام أوطى', () => { S.voiceVolume = Math.max(0.1, Math.round(((S.voiceVolume != null ? S.voiceVolume : 0.8) - 0.1) * 100) / 100); this.narr.setVolume(S.voiceVolume); L.save(S); this.renderSound(`صوت الكلام بقى ${Math.round(S.voiceVolume * 100)} من 100.`); }, 'secondary');
+    const spOn = S.spatial3d !== false;
+    mk(spOn ? 'الصوت المجسم: شغال (دوس يقفله)' : 'الصوت المجسم: مقفول (دوس يشتغله)', () => {
+      S.spatial3d = !spOn;
+      this.sound.spatial3d = S.spatial3d;
+      L.save(S);
+      this.renderSound(S.spatial3d ? 'الصوت المجسم شغال. هتسمع التسديدة والصفارة والهدف في مكانهم في الملعب.' : 'الصوت المجسم اتقفل. الصوت رجع عادي.');
+    }, 'secondary');
+    mk('الصوت المجسم أعلى', () => { S.spatialLevel = Math.min(1, Math.round(((S.spatialLevel != null ? S.spatialLevel : 0.9) + 0.1) * 100) / 100); this.sound.setSpatialLevel(S.spatialLevel); L.save(S); this.renderSound(`مستوى الصوت المجسم بقى ${Math.round(S.spatialLevel * 100)} من 100.`); }, 'secondary');
+    mk('الصوت المجسم أوطى', () => { S.spatialLevel = Math.max(0, Math.round(((S.spatialLevel != null ? S.spatialLevel : 0.9) - 0.1) * 100) / 100); this.sound.setSpatialLevel(S.spatialLevel); L.save(S); this.renderSound(`مستوى الصوت المجسم بقى ${Math.round(S.spatialLevel * 100)} من 100.`); }, 'secondary');
     mk('جرّب الصوت دلوقتي', () => { this.announceNow('ده صوت القراءة الحالي. لو سمعت السطر ده يبقى الصوت شغال تمام.'); }, 'secondary');
     const back = el('button', 'big secondary', 'رجوع للقائمة');
     back.type = 'button'; back.addEventListener('click', () => this.show(this.S.clubId ? 'home' : 'welcome'));
