@@ -99,6 +99,17 @@ export function predictionLines(ctx){
 }
 
 // سطر قصير يتقال قبل الصافرة عشان يفضل في ودنه
+// التفاصيل عند الطلب: أي وقت في الماتش، بنفس الترتيب، من غير ما نعتمد على لحظة معينة
+export function onDemandLines(ctx){
+  const out = [];
+  out.push(`البث على ${ctx.channel.name}، ومعاك ${ctx.commentator.name}.`);
+  out.push(`الاستوديو: ${ctx.pundits.map(p => p.name).join('، ')}.`);
+  const preds = predictionLines(ctx)[0] || '';
+  if (preds) out.push(preds.replace(/^الاستوديو بيتوقع: /, 'توقعاتهم قبل الماتش: '));
+  if (ctx.weather) out.push(`والجو ${ctx.weather.name}: ${ctx.weather.note}.`);
+  return out;
+}
+
 export function kickoffLine(ctx){
   return `البث على ${ctx.channel.name}، ومعاك ${ctx.commentator.name}. صافرة البداية.`;
 }
