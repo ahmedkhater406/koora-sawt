@@ -44,6 +44,7 @@ export class Match {
     // الموميمنتم: مين ماسك اللعب دلوقتي. بيزيد مع الهدف والفرص وبيقل مع الكروت،
     // وبيأثر على القوة والتسديد، وبيتصفّر بالتدريج لو مفيش حاجة بتحصل.
     this.momentum = 0;
+    this._usedLines = new Map();
     this.stars = [starOf(homeId), starOf(awayId)];
     this.difficulty = 'normal';
     this.userSide = userSide;
@@ -163,6 +164,18 @@ export class Match {
         this._log(`${this.minute}′ إصابة: ${p.name}`);
       }
     }
+  }
+
+  // تنويع السطور اللي بتتقال كتير في الماتش: نفس الجملة ما تتكررش في نفس الماتش
+  _vary(key, arr){
+    if (!this._usedLines) this._usedLines = new Map();
+    let used = this._usedLines.get(key);
+    if (!used){ used = new Set(); this._usedLines.set(key, used); }
+    let pool = arr.filter(x => !used.has(x));
+    if (!pool.length){ used.clear(); pool = arr.slice(); }
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    used.add(chosen);
+    return chosen;
   }
 
   _mom(delta){
@@ -315,7 +328,12 @@ export class Match {
       const choices = C.attackChoices(this.nm(p), this.zone);
       this.pending = { type: 'attack', zone: this.zone, player: p.name, choices };
       return { beats: [{ line: this.zone >= 2
-          ? `${this.nm(p)} وصل بيه الكورة لحد المنطقة، و${me.club.short} قدام المرمى.`
+          ? this._vary('arrive', [
+              `${this.nm(p)} وصل بيه الكورة لحد المنطقة، و${me.club.short} قدام المرمى.`,
+              `${this.nm(p)} دخل بالكورة جوه المنطقة، و${me.club.short} في وضع خطير.`,
+              `الكورة وصلت لـ${this.nm(p)} جوه المنطقة، والفرصة كبيرة.`,
+              `${this.nm(p)} بقى قدام المرمى، والدفاع بيتحرك نحوه.`
+            ])
           : C.buildup(me.club.short, this.nm(p)) }],
         pending: this.pending };
     }
@@ -323,7 +341,12 @@ export class Match {
       const opp = this.sides[1 - this.userSide];
       const att = this.player(1 - this.userSide, 'ATT');
       this.pending = { type: 'defend', player: att.name, choices: C.defendChoices(opp.club.short) };
-      return { beats: [{ line: `${this.nm(att)} بيجري بالكورة ناحية مرماك، و${opp.club.short} في هجمة.` }],
+      return { beats: [{ line: this._vary('oppRun', [
+          `${this.nm(att)} بيجري بالكورة ناحية مرماك، و${opp.club.short} في هجمة.`,
+          `${this.nm(att)} خد الكورة وطلع بيها، و${opp.club.short} بيبني هجمة.`,
+          `${opp.club.short} بيعمل هجمة من ناحية ${this.nm(att)}، ودفاعك بيتراجع.`,
+          `الكورة مع ${this.nm(att)} في النص، و${opp.club.short} بيدور على ثغرة.`
+        ]) }],
                pending: this.pending };
     }
     return { beats: this._opponentBuildUp() };
@@ -344,7 +367,7 @@ export class Match {
       }
     } else {
       this._flip(me, 0);
-      beats.push({ line: pickOwnBallLine(this.sides[me].club.short) });
+      beats.push({ line: pickOwnBallLine(this.sides[me].club.short, this._vary.bind(this)) });
     }
     return beats;
   }
@@ -384,7 +407,12 @@ export class Match {
     }
 
     if (action === 'shoot'){
-      beats.push({ line: `${this.nm(shooter)} بيشوط!`, sound: 'kick', soundArg: 1.3 });
+      beats.push({ line: this._vary('shot', [
+        `${this.nm(shooter)} بيشوط!`,
+        `${this.nm(shooter)} جرّبها من مكانه!`,
+        `تسديدة من ${this.nm(shooter)}!`,
+        `${this.nm(shooter)} بيضرب ناحية المرمى!`
+      ]), sound: 'kick', soundArg: 1.3 });
       return this._shot(me, shooter, this.zone >= 2 ? 1.0 : 0.6, beats);
     }
     if (action === 'cross'){
@@ -666,7 +694,12 @@ export class Match {
       beats.push({ line: `${this.nm(attacker)} دخل المنطقة!`, sound: 'roll' });
       return { beats, pending: null };
     }
-    beats.push({ line: `${this.nm(attacker)} بيشوط!`, sound: 'kick', soundArg: 1.25 });
+    beats.push({ line: this._vary('oppShot', [
+      `${this.nm(attacker)} بيشوط!`,
+      `تسديدة من ${this.nm(attacker)}!`,
+      `${this.nm(attacker)} بيجرب حظه من بعيد!`,
+      `${this.nm(attacker)} بيضرب الكورة!`
+    ]), sound: 'kick', soundArg: 1.25 });
     return this._shot(opp, attacker, 1.0, beats);
   }
 
@@ -853,7 +886,12 @@ export class Match {
     if (rnd() < clamp(0.48 + (att - def) / 160, 0.2, 0.78)){
       beats.push({ line: C.counterRunOk(this.nm(p)), sound: 'roll' });
       if (rnd() < 0.45){
-        beats.push({ line: `${this.nm(p)} دخل المنطقة وبقى قدام المرمى!`, sound: 'kick' });
+        beats.push({ line: this._vary('intoBox', [
+          `${this.nm(p)} دخل المنطقة وبقى قدام المرمى!`,
+          `${this.nm(p)} عدّى المدافع ودخل المنطقة!`,
+          `${this.nm(p)} بقى جوه المنطقة، والمرمى قدامه!`,
+          `الكورة وصلت لـ${this.nm(p)} جوه المنطقة!`
+        ]), sound: 'kick' });
         return this._shot(me, p, 1.1, beats, 'break');
       }
       this.zone = 2;
@@ -1034,12 +1072,18 @@ export class Match {
   }
 }
 
-function pickOwnBallLine(short){
+function pickOwnBallLine(short, vary){
   const lines = [
     'الكورة وصلتلك في النص. خد بالك.',
     `${short} خد الكورة تاني، واللعب بيكمل.`,
-    'الكورة بقت في رجلك، والفرصة قدامك.'
+    'الكورة بقت في رجلك، والفرصة قدامك.',
+    'الكورة معاك دلوقتي، واللعب في إيدك.',
+    `${short} استلم الكورة تاني، والفريق بيطلع.`,
+    'الكورة رجعتلك، واللعب في إيدك تاني.',
+    `${short} مسك الكورة من جديد، وفرصتك جاية.`,
+    'الكورة بقت معاك في النص، ولسه فيه وقت.'
   ];
+  if (typeof vary === 'function') return vary('ownBall', lines);
   return lines[Math.floor(Math.random() * lines.length)];
 }
 
