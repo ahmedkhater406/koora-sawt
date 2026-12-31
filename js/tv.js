@@ -73,38 +73,29 @@ export function openingLines(ctx){
 }
 
 export function detailLines(ctx){
-  const out = [];
-  out.push(`المعلق ${ctx.commentator.name}، ${ctx.commentator.note}.`);
-  out.push(`الاستوديو معانا فيه ${ctx.pundits.map(p => p.name).join('، و')}.`);
-  return out;
+  return [`الاستوديو: ${ctx.pundits.map(p => p.name).join('، و')}.`];
 }
 
 export function disclaimerLine(){ return DISCLAIMER; }
 
-// لوحة التوقعات: كل محلل بيتوقع نتيجة وسبب
+// لوحة التوقعات: التلاتة في سطر واحد قصير، عشان تتسمع قبل الصافرة مش بعدها
 export function predictionLines(ctx){
   const my = Number(ctx.myRating) || 78, op = Number(ctx.oppRating) || 78;
   const home = !!ctx.isHome;
   const w = ctx.weather || { id: 'clear' };
   const diff = (my - op) + (home ? 2.5 : -1.5);
-  const out = ['الاستوديو بيتوقع النتيجة قبل الصافرة.'];
-  ctx.pundits.forEach((p, i) => {
+  const calls = ctx.pundits.map((p, i) => {
     let mine = 1, theirs = 1;
     if (diff >= 9){ mine = i === 0 ? 3 : 2; theirs = i === 2 ? 1 : 0; }
     else if (diff >= 4){ mine = 2; theirs = i === 1 ? 1 : 0; }
     else if (diff >= -3){ mine = 1; theirs = 1; }
     else if (diff >= -8){ mine = 0; theirs = i === 0 ? 1 : 2; }
     else { mine = i === 2 ? 1 : 0; theirs = 2; }
-    let reason;
-    if (p.kind === 'stats') reason = `الأرقام بتحب اللي بيسدد أكتر، والفرق بينكم في التقييم ${Math.abs(my - op).toFixed(0)} نقطة.`;
-    else if (p.kind === 'defence') reason = diff >= 0 ? 'دفاعك أقوى، وماتشاتك بتتحسم بالتفاصيل الصغيرة.' : 'الخصم بيسجل أكتر، ومحتاج تقفل ورا كويس.';
-    else if (p.kind === 'tactics') reason = w.id !== 'clear' ? `الجو ${w.name} بيغيّر الخطة، واللي بيتأقلم الأول بيكسب.` : 'الخطة اللي هتصمد في نص الملعب هي اللي هتكسب.';
-    else if (p.kind === 'fans') reason = home ? 'إنت في ملعبك، والجمهور لاعب رقم 12.' : 'إنت بره أرضك، والجمهور عليك مش معاك.';
-    else if (p.kind === 'coach') reason = diff >= 0 ? 'فريقك منظم، والخصم بيسيب مساحات.' : 'الخصم أنضج تكتيكيًا، والفرصة في الكرات الثابتة.';
-    else reason = diff >= 0 ? 'فريقك أخطر في الهجمة المرتدة.' : 'الخصم أخطر في الهجمة المرتدة.';
-    out.push(`${p.name} بيتوقع ${mine} مقابل ${theirs} ${diff >= 0 ? 'لك' : 'عليك'}، والسبب: ${reason}`);
+    return `${p.name.split(' ').slice(-1)[0]} ${mine}-${theirs}`;
   });
-  return out;
+  const verdict = diff >= 4 ? 'أغلبهم معاك' : diff <= -4 ? 'أغلبهم عليك' : 'مقسومين';
+  const weatherBit = w.id !== 'clear' ? ` والجو ${w.name} بيلعب دور` : '';
+  return [`الاستوديو بيتوقع: ${calls.join('، ')}. ${verdict}${weatherBit}.`];
 }
 
 // سطر قصير يتقال قبل الصافرة عشان يفضل في ودنه
