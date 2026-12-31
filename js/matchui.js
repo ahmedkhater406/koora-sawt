@@ -652,6 +652,15 @@ export function installMatchUI(Game){
     if (pr && pr.then) pr.then(finish).catch(finish); else finish();
   };
 
+  // قرارات الحكم: أي وقت في الماتش
+  Game.prototype.sayDecisions = function(){
+    const m = this.M;
+    if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
+    const lines = m.decisionLog();
+    if (!lines.length){ this.sayNow(['مفيش قرارات لسه في الماتش.']); return; }
+    this.sayNow(['قرارات الحكم في الماتش:'].concat(lines));
+  };
+
   Game.prototype.requestVarReview = function(){
     const m = this.M;
     if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
@@ -1080,7 +1089,16 @@ export function installMatchUI(Game){
       await this.narr.say(`${[...new Set(bannedNow)].join(' و')} كمل بالأصفر أو الأحمر، ومش هيلعب الماتش الجاي.`);
     }
     const motm = m.manOfTheMatch();
-    if (motm) this.narr.say(C.manOfMatch(motm.name, motm.club));
+    if (motm){
+      try {
+        this.S.motm = this.S.motm || { names: {}, count: 0 };
+        this.S.motm.names[motm.name] = (this.S.motm.names[motm.name] || 0) + 1;
+        this.S.motm.count = (this.S.motm.count || 0) + 1;
+        const times = this.S.motm.names[motm.name];
+        const ord = times === 2 ? 'التانية' : times === 3 ? 'التالتة' : `رقم ${times}`;
+        this.narr.say(`${C.manOfMatch(motm.name, motm.club)} ${motm.reason ? motm.reason + '.' : ''} ${times > 1 ? `ودي المرة ${ord} اللي ياخد فيها اللقب معاك.` : 'ودي أول مرة ياخد اللقب معاك.'}`);
+      } catch(e){ this.narr.say(C.manOfMatch(motm.name, motm.club)); }
+    }
     const meIdx = m.userSide;
     const iWon = meIdx === 0 ? sh > sa : sa > sh;
     const drew = sh === sa;
