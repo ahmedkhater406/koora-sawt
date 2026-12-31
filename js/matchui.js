@@ -28,6 +28,7 @@ import * as SERVER from './server.js';
 import * as TV from './tv.js';
 import * as WX from './weather.js';
 import * as PRESSURE from './pressure.js';
+import * as SALARIES from './salaries.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -1020,7 +1021,7 @@ export function installMatchUI(Game){
       const won = myGoals > theirGoals, drew = myGoals === theirGoals;
       const gate = Math.round((this.S.fans || 60) * 12000 + Math.random() * 200000);
       const prize = won ? (this.mode === 'league' ? 1500000 : 2500000) : drew ? 400000 : 0;
-      const wages = (() => { try { return SALARIES.billOf ? SALARIES.billOf(this.S) : 0; } catch(e){ return 0; } })();
+      const wages = (() => { try { const b = SALARIES.billOf(this.S); return (b && b.total) || 0; } catch(e){ return 0; } })();
       const res = PRESSURE.postMatch(this.S, {
         won, drew, gf: myGoals, ga: theirGoals,
         derby: isDerby(m.sides[0].club.id, m.sides[1].club.id),
