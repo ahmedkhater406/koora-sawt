@@ -52,8 +52,57 @@ export function injuryText(S, name){
 export function addInjury(S, name, clubId, rounds){
   ensure(S);
   const n = Math.max(1, Math.round(rounds || (1 + Math.random() * 2)));
-  S.injuries[name] = { roundsLeft: n, club: clubId };
+  S.injuries[name] = { roundsLeft: n, club: clubId, fullRounds: n, rushed: false, riskLeft: 0 };
   return n;
+}
+
+// اللاعب المصاب عنده اختيار: يستنى العلاج كامل، أو يرجع بسرعة ويخاطر
+export function rushBack(S, name){
+  ensure(S);
+  const r = S.injuries[name];
+  if (!r || (r.roundsLeft || 0) <= 0) return { ok: false, text: `${name} مش مصاب دلوقتي، مفيش حاجة ترجّعه منها.` };
+  const wasLeft = r.roundsLeft;
+  r.rushed = true;
+  r.wasLeft = wasLeft;
+  r.riskLeft = 2;          // الماتشين الجايين هو تحت الخطر
+  r.roundsLeft = 0;        // جاهز يلعب من دلوقتي
+  return { ok: true, text: `${name} رجع للتمرين بدري. هيلعب الماتش الجاي، بس جسمه لسه ما استرجعش: لو اتصاب تاني في الماتشين الجايين، الغيبة هتطول أكتر من ${wasLeft} ${wasLeft === 1 ? 'جولة' : 'جولات'}.` };
+}
+
+export function rushedNames(S){
+  ensure(S);
+  return Object.keys(S.injuries).filter(n => {
+    const r = S.injuries[n];
+    return r && r.rushed && (r.riskLeft || 0) > 0;
+  });
+}
+
+export function rushRiskText(S, name){
+  const r = S.injuries[name];
+  if (!r || !r.rushed) return '';
+  const k = r.riskLeft || 0;
+  return k === 1 ? 'لسه راجع من إصابة، وفي خطر إصابة في الماتش الجاي' : `لسه راجع من إصابة، وفي خطر إصابة في ${k} ماتشات`;
+}
+
+// بعد الماتش: اللاعب اللي رجع بسرعة ممكن يتصاب تاني
+export function afterMatchRushed(S, xiNames){
+  ensure(S);
+  const list = (xiNames || []).filter(n => {
+    const r = S.injuries[n];
+    return r && r.rushed && (r.riskLeft || 0) > 0;
+  });
+  let out = null;
+  for (const n of list){
+    const r = S.injuries[n];
+    if (!out && Math.random() < 0.35){
+      const extra = 3 + Math.floor(Math.random() * 3);
+      S.injuries[n] = { roundsLeft: extra, club: r.club, fullRounds: extra, rushed: false, riskLeft: 0, reInjured: true };
+      out = { name: n, rounds: extra, text: `${n} اتصاب تاني في نفس المكان. ده اللي بيحصل لما تستعجل شفا لاعب: هيفضل بره ${extra} جولات.` };
+      continue;
+    }
+    // مش بننقص هنا: الخطر بيعدّي مع الجولات في syncRounds
+  }
+  return out;
 }
 
 // كل جولة بتعدّي: الإصابة بتخف، القلق بيخف، والعروض بتنتهي
@@ -66,8 +115,15 @@ export function syncRounds(S){
   S.roundsSeen = round;
   const healed = [];
   for (const n of Object.keys(S.injuries)){
-    S.injuries[n].roundsLeft = (S.injuries[n].roundsLeft || 0) - delta;
-    if (S.injuries[n].roundsLeft <= 0){ delete S.injuries[n]; healed.push(n); }
+    const rec = S.injuries[n];
+    if (rec && rec.rushed && (rec.riskLeft || 0) > 0){
+      // رجع بسرعة: الخطر بيخلص بعد جولتين، وبعدها اللاعب بيبقى طبيعي
+      rec.riskLeft = (rec.riskLeft || 0) - delta;
+      if (rec.riskLeft <= 0) delete S.injuries[n];
+      continue;
+    }
+    rec.roundsLeft = (rec.roundsLeft || 0) - delta;
+    if (rec.roundsLeft <= 0){ delete S.injuries[n]; healed.push(n); }
   }
   for (const n of Object.keys(S.unsettled)){
     S.unsettled[n] = (S.unsettled[n] || 0) - delta;
