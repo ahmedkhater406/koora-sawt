@@ -2552,7 +2552,8 @@ export class Game {
       }
     } catch(e){}
     const lines = [];
-    lines.push('القنوات الناقلة. كل الأسماء دي من نسج خيال اللعبة، مش قنوات حقيقية.');
+    // نفس سطر التنبيه اللي في tv.js بالحرف، عشان الشاشة تبقى متسقة من أول كلمة
+    lines.push('القنوات الناقلة. ' + TV.DISCLAIMER);
     for (const c of comps){
       const tv = TV.pickFor(c.id, c.edition);
       lines.push(`${c.name}: ${tv.channel.name}، والمعلق ${tv.commentator.name}، والاستوديو ${tv.pundits.map(p => p.name).join(' و')}.`);
