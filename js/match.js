@@ -237,6 +237,50 @@ export class Match {
     return { ok: true, lines };
   }
 
+  // رجل الماتش: الأكثر تأثيرًا في فريقه
+  manOfTheMatch(){
+    const me = this.userSide;
+    const side = this.sides[me];
+    const tally = {};
+    for (const g of (side.goals || [])) tally[g.scorer] = (tally[g.scorer] || 0) + 3;
+    let best = null, bestScore = -1;
+    for (const p of side.xi){
+      const sc = (tally[p.name] || 0) + (p.rating || 70) / 40;
+      if (sc > bestScore){ bestScore = sc; best = p; }
+    }
+    if (!best) return null;
+    if (!(side.goals || []).length){
+      // من غير أهداف: أحسن تقييم في الفريق
+      let pick = null;
+      for (const pl of side.xi){ if (!pick || (pl.rating || 0) > (pick.rating || 0)) pick = pl; }
+      if (pick) return { name: pick.name, goals: 0, reason: this.score[1 - me] === 0 ? 'قاد الفريق لماتش من غير أهداف' : 'كان أحسن واحد في فريقه النهاردة', club: side.club.name };
+    }
+    const goals = (side.goals || []).filter(g => g.scorer === best.name).length;
+    const conceded = this.score[1 - me];
+    let reason;
+    if (goals >= 2) reason = `سجل ${goals} أهداف، وكان الفرق في الماتش`;
+    else if (goals === 1) reason = 'سجل الهدف وكان أخطر واحد في فريقه';
+    else if (conceded === 0 && best.role === 'GK') reason = 'حافظ على شباكه نضيفة وأنقذ أكتر من كورة';
+    else if (conceded === 0) reason = 'قاد الدفاع لماتش من غير أهداف';
+    else reason = 'كان أكتر واحد بيلعب وبيحاول لحد آخر دقيقة';
+    return { name: best.name, goals, reason, club: side.club.name };
+  }
+
+  // سجل قرارات الحكم في الماتش
+  decisionLog(){
+    const out = [];
+    const nm = (side) => (side === 0 ? this.homeName : this.awayName);
+    for (const d of (this.decisions || [])){
+      if (d.kind === 'goal') out.push(`الدقيقة ${d.minute}: هدف لـ${nm(d.side)}، سجله ${d.player || 'لاعب'}.`);
+      else if (d.kind === 'card') out.push(`الدقيقة ${d.minute}: إنذار لـ${d.player || 'لاعب'} من ${nm(d.side)}.`);
+      else if (d.kind === 'penalty') out.push(`الدقيقة ${d.minute}: جزاء لـ${nm(d.side)}.`);
+    }
+    for (const y of (this.sides[0].yellows || [])) if (!out.some(l => l.indexOf(y.player) >= 0)) out.push(`الدقيقة ${y.minute || '؟'}: إنذار لـ${y.player} من ${this.homeName}.`);
+    for (const y of (this.sides[1].yellows || [])) if (!out.some(l => l.indexOf(y.player) >= 0)) out.push(`الدقيقة ${y.minute || '؟'}: إنذار لـ${y.player} من ${this.awayName}.`);
+    if (this.varReviews) out.push(`عدد مراجعات الفار في الماتش: ${this.varReviews}.`);
+    return out;
+  }
+
   // الخصم بيطلب مراجعة على هدفك: ممكن يتلغي لو فيه تسلل
   opponentReview(userSide){
     const recent = this.decisions.filter(d => d.side === userSide && d.kind === 'goal' && d.minute >= this.minute - 3);
@@ -1132,17 +1176,7 @@ export class Match {
     return m;
   }
 
-  manOfTheMatch(){
-    let best = null;
-    for (const s of this.sides){
-      for (const g of s.goals){
-        const n = (best && best.goals || 0);
-        const cur = s.goals.filter(x => x.scorer === g.scorer).length;
-        if (!best || cur > best.goals) best = { name: g.scorer, goals: cur, club: s.club.name };
-      }
-    }
-    return best;
-  }
+  // (النسخة القديمة من manOfTheMatch اتشالت — النسخة الكاملة فوق)
 
   topScorer(){
     let name = null, n = 0;
