@@ -27,6 +27,7 @@ import { refFor, REF_STYLE_TEXT, refBias } from './refs.js';
 import * as SERVER from './server.js';
 import * as TV from './tv.js';
 import * as WX from './weather.js';
+import * as PRESSURE from './pressure.js';
 
 const $ = s => document.querySelector(s);
 const oppIdFor = (g) => (g.M.userSide === 0 ? g.M.sides[1].club.id : g.M.sides[0].club.id);
@@ -109,6 +110,17 @@ export function installMatchUI(Game){
     } catch(e){}
     const me = CLUB_BY_ID[this.S.clubId].name;
     const hc = CLUB_BY_ID[homeId], ac = CLUB_BY_ID[awayId];
+    // فورم اللاعيبة: فورم فريقك بيأثر على قوته في الماتش (لاعب في فورمة وحشة بيلعب أضعف)
+    try {
+      const mine = [];
+      for (const pl of (this.S.squad || []).slice(0, 11)){
+        if (pl.form && pl.form.length) mine.push(pl.form.reduce((a, b) => a + b, 0) / pl.form.length);
+      }
+      const avg = mine.length ? mine.reduce((a, b) => a + b, 0) / mine.length : null;
+      const mod = avg == null ? 0 : Math.max(-0.06, Math.min(0.06, (avg - 70) / 120));
+      this.M.formMod = [0, 0];
+      this.M.formMod[this.M.userSide] = mod;
+    } catch(e){}
     // أول حاجة: نوقف أي كلام قديم من الشاشة اللي قبل الماتش، عشان البث يتسمع فورًا
     try { this.narr.stop(); this.narr.warmup(); } catch(e){}
     // البث أول حاجة: القناة والمعلق، قبل أي حاجة تانية
@@ -1001,6 +1013,25 @@ export function installMatchUI(Game){
     } catch(e){}
     // ملف اللاعب: فورم وماتشات وأهداف ولياقة
     try { PLAYERS.recordMatch(this.S, m.sides[m.userSide]); L.save(this.S); } catch(e){}
+    // ضغط الموسم: جمهور، مجلس، فلوس، وخطر إقالة
+    try {
+      const me = m.userSide;
+      const myGoals = m.score[me], theirGoals = m.score[1 - me];
+      const won = myGoals > theirGoals, drew = myGoals === theirGoals;
+      const gate = Math.round((this.S.fans || 60) * 12000 + Math.random() * 200000);
+      const prize = won ? (this.mode === 'league' ? 1500000 : 2500000) : drew ? 400000 : 0;
+      const wages = (() => { try { return SALARIES.billOf ? SALARIES.billOf(this.S) : 0; } catch(e){ return 0; } })();
+      const res = PRESSURE.postMatch(this.S, {
+        won, drew, gf: myGoals, ga: theirGoals,
+        derby: isDerby(m.sides[0].club.id, m.sides[1].club.id),
+        gate, prize, wages
+      });
+      for (const l of res.lines) await this.narr.say(l);
+      if (res.fired){
+        await this.narr.say('خلاص، إنت مش مدرب النادي دلوقتي. افتح شاشة مجلس الإدارة تشوف العروض.');
+      }
+      L.save(this.S);
+    } catch(e){}
     try {
       const meS = m.sides[m.userSide], opS = m.sides[1 - m.userSide];
       FEDCASE.noteMatch(this.S, {
