@@ -41,6 +41,9 @@ export class Match {
     this.weather = WX.pick(`${homeId}|${awayId}|${new Date().toISOString().slice(0, 10)}`);
     // خطة اللاعب في نص الماتش: بتغيّر القوة واللياقة فعليًا
     this.tactic = 'balanced';
+    // الموميمنتم: مين ماسك اللعب دلوقتي. بيزيد مع الهدف والفرص وبيقل مع الكروت،
+    // وبيأثر على القوة والتسديد، وبيتصفّر بالتدريج لو مفيش حاجة بتحصل.
+    this.momentum = 0;
     this.stars = [starOf(homeId), starOf(awayId)];
     this.difficulty = 'normal';
     this.userSide = userSide;
@@ -103,6 +106,9 @@ export class Match {
       else if (this.tactic === 'park') base += part === 'def' ? 6 : part === 'att' ? -5 : 0;
       else if (this.tactic === 'long') base += part === 'att' ? 3 : part === 'mid' ? -3 : 1;
     }
+    // الموميمنتم: اللي ماسك اللعب بيلعب أسرع وأجرأ
+    const mom = this.momentum || 0;
+    if (mom) base += (side === this.userSide ? mom : -mom) / 12;
     const avgStam = s.xi.reduce((a,p) => a + p.stamina, 0) / Math.max(1, s.xi.length);
     const fatigue = 0.78 + 0.22 * (avgStam / 100);
     const men = s.xi.length / 11;
@@ -137,6 +143,7 @@ export class Match {
 
   _clock(){
     this.minute += ri(1, 2);
+    this.momentum = Math.round((this.momentum || 0) * 0.94);
     for (let i = 0; i < this.sides.length; i++){
       const s = this.sides[i];
       const extra = this.styles[i] === 'pressing' ? 0.35 : 0;
@@ -156,6 +163,11 @@ export class Match {
         this._log(`${this.minute}′ إصابة: ${p.name}`);
       }
     }
+  }
+
+  _mom(delta){
+    this.momentum = Math.max(-100, Math.min(100, (this.momentum || 0) + delta));
+    return this.momentum;
   }
 
   _flip(newPoss, zone = 0){
@@ -482,6 +494,7 @@ export class Match {
     let p = clamp(0.19 + (att - def) / 85, 0.07, 0.55) * quality;
     // الجو بيأثر على دقة التسديد، وخطة اللاعب كمان
     try { if (this.weather) p *= this.weather.shotMul; } catch(e){}
+    try { p *= 1 + ((side === this.userSide ? (this.momentum || 0) : -(this.momentum || 0)) / 220); } catch(e){}
     if (side === this.userSide && this.tactic === 'long') p *= 0.94;
     if (side === this.userSide && this.tactic === 'press') p *= 1.05;
     p = clamp(p, 0.03, 0.6);
@@ -502,6 +515,7 @@ export class Match {
       }
       this.score[side]++;
       this.stats.onTarget[side]++;
+      this._mom(side === this.userSide ? 28 : -28);
       const before = this.score[1 - side];
       const scored = this.score[side];
       const isMine = side === me;
@@ -533,18 +547,21 @@ export class Match {
     }
     if (r < p + 0.24){
       this.stats.onTarget[side]++;
+      this._mom(side === this.userSide ? 6 : -6);
       beats.push({ line: side === me ? C.savedShot(this.nm(keeper), this.nm(shooter)) : `${this.nm(shooter)} سدد، و${this.nm(keeper)} صدّها!`, sound: 'save' });
       this._flip(opp, 0);
       return { beats, pending: null };
     }
     if (r < p + 0.34){
       const bar = rnd() < 0.45;
+      this._mom(side === this.userSide ? 5 : -5);
       beats.push({ line: C.post(this.nm(shooter)), sound: bar ? 'crossbar' : 'post' });
       return { beats, pending: null };
     }
     if (r < p + 0.44){ beats.push({ line: C.blocked(this.nm(this.player(opp,'DEF'))), sound: 'tackle' }); this._flip(opp, 0); return { beats, pending: null }; }
     if (r < p + 0.44 + 0.08 * (this.weather ? this.weather.cornerMul : 1)){
       this.stats.corners[side]++;
+      this._mom(side === this.userSide ? 4 : -4);
       beats.push({ line: C.corner(this.sides[side].club.short), sound: 'ooh' });
       if (side === me){
         this.pending = { type: 'corner', choices: C.cornerChoices() };
