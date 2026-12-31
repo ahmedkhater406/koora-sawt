@@ -32,6 +32,7 @@ import * as PLAYERS from './players.js';
 import * as FEDCASE from './fedcase.js';
 import * as TV from './tv.js';
 import * as WX from './weather.js';
+import * as PRESSURE from './pressure.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -191,6 +192,7 @@ export class Game {
     const bbc = $('#btn-broadcast'); if (bbc) bbc.addEventListener('click', () => this.sayBroadcast());
     const bdc = $('#btn-decisions'); if (bdc) bdc.addEventListener('click', () => this.sayDecisions());
     const btd = $('#btn-today'); if (btd) btd.addEventListener('click', () => this.sayToday());
+    const bse = $('#btn-season'); if (bse) bse.addEventListener('click', () => this.saySeason());
     const bcp = $('#btn-compare'); if (bcp) bcp.addEventListener('click', () => this.sayCompare());
     const bsc2 = $('#btn-scout'); if (bsc2) bsc2.addEventListener('click', () => this.sayScout());
     $('#btn-quit').addEventListener('click', () => this.quitMatch());
@@ -2611,6 +2613,24 @@ export class Game {
     const line = msg || `السرعة وصوت القراءة. سرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100.`;
     this.narr.say(line);
     L.save(S);
+  }
+
+  // ---------- حالة الموسم والضغط ----------
+  saySeason(){
+    const lines = [];
+    try { lines.push(...PRESSURE.statusLines(this.S)); } catch(e){ lines.push('مفيش أرقام موسم لسه.'); }
+    try {
+      if (this.S.league){
+        const t = L.tableFor(this.S.league);
+        const pos = t.findIndex(r => r.id === this.S.clubId) + 1;
+        if (pos) lines.push(`إنت في المركز ${pos} في الدوري بعد ${t[pos - 1].p} ماتش.`);
+      }
+    } catch(e){}
+    try {
+      const inj = (this.S.injuries && Object.keys(this.S.injuries)) || [];
+      lines.push(inj.length ? `الإصابات: ${inj.map(n => `${n} (${this.S.injuries[n]} ماتش)`).join('، ')}.` : 'مفيش إصابات مؤثرة دلوقتي.');
+    } catch(e){}
+    this.sayNow(lines);
   }
 
   // ---------- مين بيلعب النهاردة ----------
