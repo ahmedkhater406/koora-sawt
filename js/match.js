@@ -45,6 +45,9 @@ export class Match {
     // وبيأثر على القوة والتسديد، وبيتصفّر بالتدريج لو مفيش حاجة بتحصل.
     this.momentum = 0;
     this._usedLines = new Map();
+    // قرارات قابلة للمراجعة: آخر الأحداث المهمة في الماتش
+    this.decisions = [];
+    this.varReviews = 0;
     this.stars = [starOf(homeId), starOf(awayId)];
     this.difficulty = 'normal';
     this.userSide = userSide;
@@ -176,6 +179,62 @@ export class Match {
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     used.add(chosen);
     return chosen;
+  }
+
+  // تسجيل قرار مهم عشان الفار يقدر يراجعه بعدين
+  noteDecision(kind, side, extra){
+    this.decisions.push(Object.assign({ kind, side, minute: this.minute, at: Date.now() }, extra || {}));
+    if (this.decisions.length > 12) this.decisions.shift();
+  }
+
+  // طلب مراجعة من الفار: بيراجع آخر قرار مهم، وبيطلع قرار نهائي
+  requestReview(userSide){
+    if (this.done) return { ok: false, text: 'الماتش خلص.' };
+    if (this.varReviews >= 2) return { ok: false, text: 'استهلكت مراجعتين الفار في الماتش ده. مفيش مراجعة تانية.' };
+    const recent = this.decisions.filter(d => d.minute >= this.minute - 12);
+    if (!recent.length) return { ok: false, text: 'مفيش قرار قريب يستاهل مراجعة. الفار بيراجع الأهداف والكروت والجزاءات بس.' };
+    this.varReviews++;
+    const d = recent[recent.length - 1];
+    const bias = this.refBias || 0;
+    const mine = d.side === userSide;
+    // القرار بيتقلب لو الدليل قوي: البias بيقلل فرصة التصحيح لصالحك
+    const flipChance = Math.max(0.15, Math.min(0.6, 0.35 + (mine ? -bias : bias) * 0.5));
+    const flip = Math.random() < flipChance;
+    const lines = [`طلب مراجعة على قرار الدقيقة ${d.minute}. الفار بيراجع...`];
+    if (d.kind === 'goal'){
+      if (flip){
+        this.score[d.side] = Math.max(0, this.score[d.side] - 1);
+        const g = this.sides[d.side].goals;
+        if (g.length) g.pop();
+        this._log(`${this.minute}′ الفار لغى هدف في الدقيقة ${d.minute}`);
+        lines.push(mine
+          ? `الفار لغى الهدف! تسلل في البداية، والنتيجة بقت ${this.score[0]} مقابل ${this.score[1]}.`
+          : `الفار لغى هدف ${this.sides[d.side].club.short}! تسلل، والنتيجة بقت ${this.score[0]} مقابل ${this.score[1]}.`);
+      } else {
+        lines.push(`المراجعة خلصت: الهدف صحيح، والنتيجة زي ما هي ${this.score[0]} مقابل ${this.score[1]}.`);
+      }
+    } else if (d.kind === 'card'){
+      if (flip){
+        const arr = this.sides[d.side].yellows;
+        const idx = arr.findIndex(y => y.player === d.player);
+        if (idx >= 0) arr.splice(idx, 1);
+        lines.push(mine ? `الكارت اتلغى! ${d.player} ما كانش يستاهل الإنذار.` : `الكارت على ${d.player} اتلغى بعد المراجعة.`);
+      } else {
+        lines.push('المراجعة أكدت الكارت. القرار ثابت.');
+      }
+    } else if (d.kind === 'penalty'){
+      if (flip){
+        lines.push(mine ? 'الفار شاف إنها مش جزاء. الكورة رجعت للعب.' : 'الفار أكد إنها جزاء للخصم.');
+        this.pending = null;
+      } else {
+        lines.push('المراجعة أكدت الجزاء.');
+      }
+    } else {
+      lines.push('المراجعة خلصت، والقرار ثابت.');
+    }
+    if (!flip && mine) lines.push('الحكم مش مقتنع، وده ممكن يخليه أقسى معاك بعد كده.');
+    if (!flip && mine) this.refBias = Math.min(0.6, (this.refBias || 0) + 0.08);
+    return { ok: true, lines };
   }
 
   _mom(delta){
@@ -550,6 +609,7 @@ export class Match {
       const key = shooter.name;
       this.goalCount[key] = (this.goalCount[key] || 0) + 1;
       this.sides[side].goals.push({ minute: this.minute, scorer: shooter.name });
+      this.noteDecision('goal', side, { player: shooter.name });
       const ctx = {
         equalizer: scored === before,
         goAhead: scored === before + 1 && before > 0,
@@ -639,6 +699,7 @@ export class Match {
     const biasMul = 1 + (Number(this.refBias) || 0);
     if (cardRoll < 0.16 * biasMul * (this.weather ? this.weather.cardMul : 1)){
       this.sides[me].yellows.push({ minute: this.minute, player: defender.name });
+      this.noteDecision('card', me, { player: defender.name });
       this._log(`${this.minute}′ كارت أصفر: ${defender.name}`);
       beats.push({ line: C.yellow(this.nm(defender)), sound: 'card' });
       if (this.sides[me].yellows.filter(y => y.player === defender.name).length >= 2){
