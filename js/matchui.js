@@ -129,7 +129,7 @@ export function installMatchUI(Game){
         this.tv.weather = this.M.weather || null;
       } catch(e){}
       try { this.updateScoreline(); } catch(e){}
-      await this.narr.say(TV.openingLines(this.tv));
+      await this.narr.say(TV.openingLines(this.tv)[0]);
       try { if (this.M && this.M.weather) await this.narr.say(WX.line(this.M.weather)); } catch(e){}
     } catch(e){}
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
@@ -138,13 +138,13 @@ export function installMatchUI(Game){
     const myTeam = CLUB_BY_ID[this.S.clubId] || hc;
     const abroad = iAmAway && hc.city && myTeam && hc.city !== myTeam.city;
     await this.narr.say(C.venue(hc.stadium, hc.city, iAmAway, abroad));
-    // لوحة التوقعات: محللين بيتوقعوا النتيجة قبل الصافرة
+    // لوحة التوقعات: محللين بيتوقعوا النتيجة قبل الصافرة.
+    // دي مش بتتخطى مع "اختصر المقدمة": القناة والتوقع بيتقالوا دايًا.
     try {
-      if (!this._skipIntro && this.tv){
-        for (const l of TV.detailLines(this.tv)){ if (this._skipIntro) break; await this.narr.say(l); }
-        for (const l of TV.predictionLines(this.tv)){ if (this._skipIntro) break; await this.narr.say(l); }
+      if (this.tv){
+        for (const l of TV.predictionLines(this.tv)) await this.narr.say(l);
         const hint = WX.punditHint(this.tv.weather);
-        if (hint && !this._skipIntro) await this.narr.say(hint);
+        if (hint) await this.narr.say(hint);
         if (!this.S.tv.noted){ this.S.tv.noted = true; await this.narr.say(TV.disclaimerLine()); }
       }
     } catch(e){}
@@ -401,6 +401,14 @@ export function installMatchUI(Game){
     for (const b of (beats || [])){
       if (b.pause) await wait(b.pause);
       if (b.sound && typeof this.sound[b.sound] === 'function'){ try { this.sound[b.sound](b.soundArg); } catch(e){} }
+      // صوت مجسم: التسديدة والصفارة والهدف ليهم مكان في الملعب
+      try {
+        const pan = typeof b.pan === 'number' ? b.pan : (this.M && this.M.possession === this.M.userSide ? 0.55 : -0.55);
+        if (b.sound === 'kick') this.sound.play3d('shot', pan);
+        else if (b.sound === 'whistle') this.sound.play3d('whistle', 0);
+        else if (b.sound === 'goal') this.sound.play3d('goal', 0);
+        else if (b.sound === 'pass') this.sound.play3d('pass', pan);
+      } catch(e){}
       if (b.line){
         this.lastLines = this.lastLines.concat(b.line).slice(-3);
         $('#match-last').textContent = b.line;
@@ -614,6 +622,19 @@ export function installMatchUI(Game){
   };
 
   // الخطة والجو: تغيير أسلوب اللعب في نص الماتش، والجو اللي بيتأثر بيه الماتش
+  // طلب مراجعة من الفار في نص الماتش: بيتقال المراجعة والقرار
+  Game.prototype.requestVarReview = function(){
+    const m = this.M;
+    if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
+    if (m.done){ this.narr.say('الماتش خلص، مفيش مراجعة.'); return; }
+    const r = m.requestReview(m.userSide);
+    if (!r.ok){ this.narr.say(r.text); return; }
+    this.narr.say(r.lines);
+    this.sound.whistle && this.sound.whistle(0.35);
+    this.updateScoreline();
+    this.saveMatch();
+  };
+
   Game.prototype.showTactic = function(){
     const m = this.M;
     if (!m){ return; }
