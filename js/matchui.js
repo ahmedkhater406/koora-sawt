@@ -433,6 +433,16 @@ export function installMatchUI(Game){
       await this.playBeats(r.beats);
       this.updateCrowdMood();
       try { this.sayMomentum(); } catch(e){}
+      // الخصم بيطلب مراجعة على هدفك أحيانًا
+      try {
+        const m = this.M;
+        if (m && !this._oppReviewDone && m.score[m.userSide] > (this._myScoreSeen || 0) && Math.random() < 0.45){
+          this._oppReviewDone = true;
+          const lines = m.opponentReview(m.userSide);
+          if (lines && lines.length) await this.playBeats([{ line: lines[0], sound: 'whistle' }].concat(lines.slice(1).map(l => ({ line: l }))));
+        }
+        if (m) this._myScoreSeen = m.score[m.userSide];
+      } catch(e){}
       if (isDerby(this.M.sides[0].club.id, this.M.sides[1].club.id) && this.M.minute >= 70 && !this._derbySaid){
         this._derbySaid = true;
         const me = this.M.userSide;
@@ -623,6 +633,25 @@ export function installMatchUI(Game){
 
   // الخطة والجو: تغيير أسلوب اللعب في نص الماتش، والجو اللي بيتأثر بيه الماتش
   // طلب مراجعة من الفار في نص الماتش: بيتقال المراجعة والقرار
+  // البث والتوقعات عند الطلب: أي وقت، من غير ما نغيّر حالة الماتش
+  Game.prototype.sayBroadcast = function(){
+    const tv = this.tv;
+    if (!tv || !tv.channel){
+      this.narr.say('مفيش ماتش شغال دلوقتي. البث بيتقال جوه الماتش.');
+      return;
+    }
+    const wasPaused = this.paused;
+    this.paused = true;
+    try { this.narr.stop(); } catch(e){}
+    const ctx = Object.assign({}, tv, { weather: (this.M && this.M.weather) || tv.weather || null });
+    const lines = TV.onDemandLines(ctx);
+    const finish = () => {
+      if (!wasPaused && this.M && !this.M.done){ this.paused = false; this.loop(); }
+    };
+    const pr = this.narr.say(lines);
+    if (pr && pr.then) pr.then(finish).catch(finish); else finish();
+  };
+
   Game.prototype.requestVarReview = function(){
     const m = this.M;
     if (!m){ this.narr.say('مفيش ماتش شغال.'); return; }
