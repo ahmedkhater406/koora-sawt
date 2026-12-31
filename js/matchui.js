@@ -1034,7 +1034,8 @@ export function installMatchUI(Game){
       const me = m.userSide;
       const myGoals = m.score[me], theirGoals = m.score[1 - me];
       const won = myGoals > theirGoals, drew = myGoals === theirGoals;
-      const gate = Math.round((this.S.fans || 60) * 12000 + Math.random() * 200000);
+      // إيراد التذاكر بيتحسب في مكانه (homeGate) وبيتحط في الميزانية، فمش بنضيفه تاني هنا
+      const gate = 0;
       const prize = won ? (this.mode === 'league' ? 1500000 : 2500000) : drew ? 400000 : 0;
       const wages = (() => { try { const b = SALARIES.billOf(this.S); return (b && b.total) || 0; } catch(e){ return 0; } })();
       const res = PRESSURE.postMatch(this.S, {
