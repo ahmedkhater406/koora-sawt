@@ -144,6 +144,8 @@ export class Game {
     $('#btn-intl-play').addEventListener('click', () => this.playIntlMatch(false));
     $('#btn-intl-back').addEventListener('click', () => this.show('home'));
     $('#btn-callup-back').addEventListener('click', () => this.renderNation());
+    $('#btn-injuries').addEventListener('click', () => this.renderInjuries());
+    $('#btn-injuries-back').addEventListener('click', () => this.show('home'));
     $('#btn-academy').addEventListener('click', () => this.renderAcademy());
     $('#btn-academy-back').addEventListener('click', () => this.show('home'));
     $('#btn-trophies').addEventListener('click', () => this.renderTrophies());
@@ -951,7 +953,12 @@ export class Game {
       }
     }
     const inj = CAREER.injuredNames(this.S);
+    const rushedNow = CAREER.rushedNames(this.S);
+    const injBtn = $('#btn-injuries');
+    if (injBtn) injBtn.textContent = inj.length ? `الإصابات (${inj.length} مصاب)` : (rushedNow.length ? 'الإصابات (في لاعيبة راجعة بسرعة)' : 'الإصابات');
     if (inj.length) extra += inj.length === 1 ? ` وفي مصاب واحد: ${inj[0]}.` : ` وفي ${inj.length} مصابين: ${inj.join('، و')}.`;
+    if (inj.length) extra += ' تقدر تسيبه ياخد وقته، أو ترجّعه بسرعة وتخاطر — القرار في زرار الإصابات.';
+    if (rushedNow.length) extra += rushedNow.length === 1 ? ` و${rushedNow[0]} راجع بسرعة ولسه تحت خطر الإصابة.` : ` وفي ${rushedNow.length} راجعين بسرعة ولسه تحت خطر الإصابة.`;
     const sus = CAREER.suspendedNames(this.S);
     if (sus.length) extra += sus.length === 1 ? ` وفي موقوف واحد: ${sus[0]}.` : ` وفي موقوفين: ${sus.join('، و')}.`;
     const bids = this.S.bids || [];
@@ -1835,6 +1842,52 @@ export class Game {
     this.narr.say(msg || (ac.length
       ? `الأكاديمية. عندك ${ac.length} مواهب. ${ac.map(p => `${p.name} ${p.roleLabel}، تقييمه ${p.rating} وممكن يوصل ${p.potential}`).join('، و')}.`
       : 'الأكاديمية فاضية دلوقتي.'));
+  }
+
+  // ---------- الإصابات والرجوع السريع ----------
+  renderInjuries(msg){
+    CAREER.ensure(this.S);
+    const body = $('#injuries-body');
+    body.innerHTML = '';
+    const inj = CAREER.injuredNames(this.S);
+    const rushed = CAREER.rushedNames(this.S);
+    const injBtn2 = $('#btn-injuries');
+    body.appendChild(el('p', 'card', 'كل لاعب مصاب عنده قرارين: تسيبه ياخد العلاج كامل، أو ترجّعه بسرعة عشان يلعب الماتش الجاي. الرجوع السريع بيكسبك اللاعب بدري، بس لو اتصاب تاني في الماتشين اللي بعده، الغيبة هتطول.'));
+    if (!inj.length) body.appendChild(el('p', null, 'مفيش مصابين دلوقتي.'));
+    inj.forEach(name => {
+      const card = el('div', 'card');
+      card.appendChild(el('p', null, `${name} — ${CAREER.injuryText(this.S, name)}.`));
+      const box = el('div', 'choices');
+      const b = el('button', 'big', `رجّع ${name} بسرعة (مخاطرة)`);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        const r = CAREER.rushBack(this.S, name);
+        L.save(this.S);
+        this.renderInjuries(r.text);
+      });
+      box.appendChild(b);
+      card.appendChild(box);
+      body.appendChild(card);
+    });
+    if (rushed.length){
+      const card = el('div', 'card');
+      card.appendChild(el('p', null, 'راجعين بسرعة ولسه تحت الخطر:'));
+      const ul = el('ul', 'plain');
+      rushed.forEach(n => ul.appendChild(el('li', null, `${n} — ${CAREER.rushRiskText(this.S, n)}.`)));
+      card.appendChild(ul);
+      body.appendChild(card);
+    }
+    this.show('injuries', { focus: true });
+    if (injBtn2) injBtn2.textContent = inj.length ? `الإصابات (${inj.length} مصاب)` : (rushed.length ? 'الإصابات (في لاعيبة راجعة بسرعة)' : 'الإصابات');
+    const spoken = [];
+    if (inj.length){
+      spoken.push(inj.length === 1 ? `عندك مصاب واحد: ${inj[0]}، ${CAREER.injuryText(this.S, inj[0])}.` : `عندك ${inj.length} مصابين: ${inj.map(n => `${n} ${CAREER.injuryText(this.S, n)}`).join('، و')}.`);
+      spoken.push('تقدر ترجّع أي واحد منهم بسرعة، بس ساعتها لو اتصاب تاني في الماتشين الجايين الغيبة هتطول.');
+    } else {
+      spoken.push('مفيش مصابين دلوقتي، كل اللاعيبة جاهزين.');
+    }
+    if (rushed.length) spoken.push(`${rushed.map(n => `${n} ${CAREER.rushRiskText(this.S, n)}`).join('، و')}.`);
+    this.narr.say(msg || spoken);
   }
 
   // ---------- خزانة البطولات ----------
