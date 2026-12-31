@@ -34,6 +34,7 @@
     <div class="choices">
       <button type="button" class="big" id="btn-start">ابدأ</button>
       <button type="button" class="big secondary" id="btn-mode-sound">السرعة وصوت القراءة</button>
+    </div>
   </section>
 
   <!-- 2. الرئيسية -->
@@ -416,5 +417,49 @@
 </script>
 
 <script type="module" src="js/app.js"></script>
+
+  <!-- حارس التشغيل: لو اللعبة ما اشتغلتش، لازم تقولها بالصوت وتديك زرار تحديث.
+       الكود ده قديم بقصد (ES5) عشان يشتغل على أقدم سفاري. -->
+  <div id="boot-problem" hidden>
+    <p id="boot-problem-text" class="card">اللعبة ما اشتغلتش.</p>
+    <button type="button" class="big" id="btn-boot-retry">حدّث الصفحة وجرّب تاني</button>
+  </div>
+  <script>
+  (function(){
+    var announced = false;
+    function speak(text){
+      try {
+        var live = document.getElementById('live');
+        if (live){ live.setAttribute('aria-live', 'assertive'); live.textContent = ''; setTimeout(function(){ live.textContent = text; }, 30); }
+      } catch(e){}
+      try {
+        if (window.speechSynthesis){ var u = new SpeechSynthesisUtterance(text); u.lang = 'ar-EG'; window.speechSynthesis.speak(u); }
+      } catch(e){}
+    }
+    window.__kooraBootProblem = function(reason){
+      if (announced) return;
+      announced = true;
+      var box = document.getElementById('boot-problem');
+      var txt = document.getElementById('boot-problem-text');
+      if (txt) txt.textContent = 'اللعبة ما اشتغلتش على المتصفح ده. دوس على زرار التحديث، ولو ما اشتغلتش تاني قول لي.';
+      if (box) box.hidden = false;
+      var btn = document.getElementById('btn-boot-retry');
+      if (btn){
+        btn.addEventListener('click', function(){ location.reload(); });
+        try { btn.focus(); } catch(e){}
+      }
+      speak('اللعبة ما اشتغلتش. دوس على زرار تحديث الصفحة، ولو ما اشتغلتش تاني قول لي.');
+      try { if (window.console) console.error('koora boot problem', reason || ''); } catch(e){}
+    };
+    // لو الملفات الأساسية ما وصلتش أو الصفحة وقعت، بنقولها بالصوت بعد 8 ثواني
+    setTimeout(function(){
+      if (!window.__kooraReady) window.__kooraBootProblem('boot timeout');
+    }, 8000);
+    window.addEventListener('error', function(e){
+      try { if (!window.__kooraReady && e && e.message && /SyntaxError|Unexpected|is not a function|is not defined/.test(e.message)) window.__kooraBootProblem(e.message); } catch(err){}
+    }, true);
+    window.addEventListener('unhandledrejection', function(){ try { if (!window.__kooraReady) window.__kooraBootProblem('promise rejection'); } catch(err){} });
+  })();
+  </script>
 </body>
 </html>
