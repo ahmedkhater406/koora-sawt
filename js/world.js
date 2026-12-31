@@ -17,7 +17,7 @@ export const COMPS = [
     pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi', 'hilal', 'alnassr', 'alittihad', 'tragy', 'wydad', 'raja', 'setif', 'sahel', 'sadd', 'kuwait'] },
   { id: 'worldclub', name: 'كأس العالم للأندية', level: 'عالمي', teams: 32, roundMs: 45 * 60 * 1000, gapMs: 3 * 60 * 1000, offsetMs: 8 * 60 * 1000,
     pool: ['real', 'barca', 'city', 'liverpool', 'bayern', 'psg', 'inter', 'ajax', 'flamengo', 'boca', 'river', 'hilal', 'tragy', 'mazembe', 'urawa', 'galatasaray',
-           'dortmund', 'atletico', 'juventus', 'napoli', 'benfica', 'porto', 'sporting', 'fenerbahce', 'shakhtar', 'celtic', 'alnassr', 'alittihad', 'sadd', 'sundowns', 'wydad', 'raja'] },
+           'dortmund', 'atletico', 'juventus', 'napoli', 'benfica', 'porto', 'sporting', 'fenerbahce', 'shakhtar', 'celtic', 'alnassr', 'alittihad', 'sadd', 'sundowns', 'wydad', 'raja', 'leverkusen', 'marseille', 'lyon', 'lazio', 'sevilla', 'feyenoord', 'fenerbahce2', 'kairat'] },
   { id: 'super', name: 'كأس السوبر المصري', level: 'محلي', teams: 4, roundMs: 15 * 60 * 1000, gapMs: 4 * 60 * 1000, offsetMs: 6 * 60 * 1000,
     pool: ['ahly', 'zamalek', 'pyramids', 'masry', 'ismaily', 'enppi'] },
   { id: 'africa', name: 'كأس الأندية الأفريقية', level: 'قاري', teams: 16, roundMs: 30 * 60 * 1000, gapMs: 6 * 60 * 1000, offsetMs: 14 * 60 * 1000,
