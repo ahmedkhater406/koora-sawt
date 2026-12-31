@@ -1,5 +1,5 @@
 // الشاشات وربط كل حاجة ببعضها.
-import { CLUBS, CLUB_BY_ID, CLUB_TEAMS, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby, squadFor, startingEleven } from './data.js';
+import { CLUBS, CLUB_BY_ID, CLUB_TEAMS, STYLE_TEXT, styleOf, objectiveFor, objectiveMet, isDerby, squadFor, startingEleven, starOf } from './data.js';
 import { Match, quickSim } from './match.js';
 import * as L from './league.js';
 import { statusLine, C } from './commentary.js';
@@ -31,6 +31,7 @@ import * as SEASON from './season.js';
 import * as PLAYERS from './players.js';
 import * as FEDCASE from './fedcase.js';
 import * as TV from './tv.js';
+import * as WX from './weather.js';
 
 const $ = sel => document.querySelector(sel);
 const oppIdSafe = (game, fx) => (fx.home === game.S.clubId ? fx.away : fx.home);
@@ -187,6 +188,10 @@ export class Game {
     $('#btn-lineup').addEventListener('click', () => this.showLineup());
     const btg = $('#btn-tactic'); if (btg) btg.addEventListener('click', () => this.showTactic());
     const bvr = $('#btn-var'); if (bvr) bvr.addEventListener('click', () => this.requestVarReview());
+    const bbc = $('#btn-broadcast'); if (bbc) bbc.addEventListener('click', () => this.sayBroadcast());
+    const btd = $('#btn-today'); if (btd) btd.addEventListener('click', () => this.sayToday());
+    const bcp = $('#btn-compare'); if (bcp) bcp.addEventListener('click', () => this.sayCompare());
+    const bsc2 = $('#btn-scout'); if (bsc2) bsc2.addEventListener('click', () => this.sayScout());
     $('#btn-quit').addEventListener('click', () => this.quitMatch());
     $('#btn-pause').addEventListener('click', () => this.togglePause());
   }
@@ -226,6 +231,13 @@ export class Game {
   }
 
   // كلام فوري في منطقة القراءة (assertive) عشان يتسمع مهما كان قارئ الشاشة مشغول
+  // كلام فوري: بيوقف اللي بيتقال دلوقتي ويقول الجديد على طول
+  sayNow(lines){
+    try { this.narr.stop(); } catch(e){}
+    const list = Array.isArray(lines) ? lines : [lines];
+    try { const pr = this.narr.say(list); return pr; } catch(e){ return null; }
+  }
+
   announceNow(text){
     if (!text) return;
     try {
@@ -2598,6 +2610,104 @@ export class Game {
     const line = msg || `السرعة وصوت القراءة. سرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100.`;
     this.narr.say(line);
     L.save(S);
+  }
+
+  // ---------- مين بيلعب النهاردة ----------
+  sayToday(){
+    const S = this.S;
+    const out = [];
+    out.push('مين بيلعب النهاردة:');
+    try {
+      for (const id of Object.keys(S.world.comps || {})){
+        const c = S.world.comps[id];
+        if (!c) continue;
+        const tv = TV.pickFor(c.id, c.edition);
+        const mins = c.done ? null : Math.max(1, Math.round((c.dueAt - Date.now()) / 60000));
+        const tie = WORLD.userTie ? WORLD.userTie(c, S.clubId) : null;
+        let line = `${c.name}: ${WORLD.stageLabel(c)}`;
+        if (c.done) line += `، خلصت، البطل ${c.champ ? WORLD.nameOf(c.champ) : 'ما اتحددش'}`;
+        else if (tie) line += `، وإنت مع ${WORLD.nameOf(tie.home === S.clubId ? tie.away : tie.home)}، والقفل بعد ${mins} دقيقة`;
+        else line += `، وإنت مش في الدور ده، والقفل بعد ${mins} دقيقة`;
+        line += `، على ${tv.channel.name}.`;
+        out.push(line);
+      }
+    } catch(e){}
+    try {
+      if (S.league){
+        const lg = S.league;
+        const fx = (lg.fixtures || []).find(f => f.round === lg.round && (f.home === S.clubId || f.away === S.clubId));
+        if (fx){
+          const opp = CLUB_BY_ID[fx.home === S.clubId ? fx.away : fx.home];
+          out.push(`الدوري: الجولة ${lg.round} من ${lg.totalRounds}، وإنت مع ${opp ? opp.name : 'الخصم'}.`);
+        } else out.push(`الدوري: الجولة ${lg.round} من ${lg.totalRounds}، ومفيش ماتش ليك فيها.`);
+      }
+    } catch(e){}
+    out.push('اضغط "العب ماتش الجولة" أو "العب ماتش البطولة اللي بتلف" عشان تبدأ.');
+    this.sayNow(out);
+  }
+
+  // ---------- قارن نفسك بالخصم ----------
+  sayCompare(){
+    const S = this.S;
+    const me = CLUB_BY_ID[S.clubId];
+    if (!me){ this.narr.say('اختار فريقك الأول.'); return; }
+    const oppId = (() => {
+      try {
+        if (S.league){
+          const lg = S.league;
+          const fx = (lg.fixtures || []).find(f => f.round === lg.round && (f.home === S.clubId || f.away === S.clubId));
+          if (fx) return fx.home === S.clubId ? fx.away : fx.home;
+        }
+      } catch(e){}
+      return null;
+    })();
+    if (!oppId){ this.narr.say('مفيش ماتش جاي أحدده. ابدأ ماتش الجولة الأول.'); return; }
+    const op = CLUB_BY_ID[oppId];
+    const out = [];
+    out.push(`مقارنة بينك وبين ${op.name}:`);
+    out.push(`الهجوم: إنت ${me.att}، وهو ${op.att}. الوسط: إنت ${me.mid}، وهو ${op.mid}. الدفاع: إنت ${me.def}، وهو ${op.def}.`);
+    const mine = me.att + me.mid + me.def, theirs = op.att + op.mid + op.def;
+    out.push(mine > theirs + 3 ? 'الأرقام لصالحك.' : mine < theirs - 3 ? 'الأرقام لصالحه، ومحتاج ماتش ذكي.' : 'الأرقام متكافئة تقريبًا.');
+    try {
+      const star = starOf(oppId);
+      if (star) out.push(`أخطر لاعب عنده: ${star.name}، تقييمه ${star.rating}.`);
+    } catch(e){}
+    try {
+      const table = L.tableFor(S.league);
+      const myPos = table.findIndex(r => r.id === S.clubId) + 1;
+      const opPos = table.findIndex(r => r.id === oppId) + 1;
+      if (myPos && opPos) out.push(`في الجدول: إنت ${myPos}، وهو ${opPos}.`);
+    } catch(e){}
+    this.sayNow(out);
+  }
+
+  // ---------- تقرير الكشاف ----------
+  sayScout(){
+    const S = this.S;
+    const me = CLUB_BY_ID[S.clubId];
+    if (!me){ this.narr.say('اختار فريقك الأول.'); return; }
+    let oppId = null;
+    try {
+      const lg = S.league;
+      const fx = lg && (lg.fixtures || []).find(f => f.round === lg.round && (f.home === S.clubId || f.away === S.clubId));
+      if (fx) oppId = fx.home === S.clubId ? fx.away : fx.home;
+    } catch(e){}
+    if (!oppId){ this.narr.say('مفيش ماتش جاي أعملك تقرير عليه.'); return; }
+    const op = CLUB_BY_ID[oppId];
+    const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
+    const out = [];
+    out.push(`تقرير الكشاف عن ${op.name}:`);
+    out.push(`بيلعب ${st.name}، و${st.note}.`);
+    const weak = op.def <= op.att && op.def <= op.mid ? 'الدفاع' : op.mid <= op.att ? 'الوسط' : 'الدفاع';
+    const strong = op.att >= op.mid && op.att >= op.def ? 'الهجوم' : op.mid >= op.def ? 'الوسط' : 'الدفاع';
+    out.push(`أقوى خط عنده ${strong}، وأضعف خط ${weak}. ركّز شغلك على ${weak}.`);
+    const tactic = weak === 'الدفاع' ? 'كورة طويلة ورا الدفاع' : weak === 'الوسط' ? 'ضغط عالي في النص' : 'اقفل ورا واضرب بالمرتدة';
+    out.push(`الخطة المقترحة: ${tactic}. تقدر تغيّرها من "الخطة والجو" جوه الماتش.`);
+    try {
+      const w = WX.pick(`${me.id}|${oppId}|${new Date().toISOString().slice(0, 10)}`);
+      out.push(`والجو المتوقع ${w.name}: ${w.note}.`);
+    } catch(e){}
+    this.sayNow(out);
   }
 
   // ---------- القنوات الناقلة ----------
