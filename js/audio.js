@@ -8,9 +8,48 @@ export class Sound {
     this.crowdBus = null;
     this.duckNode = null;
     this.crowdLevel = 0.16;
+    this.spatial3d = false;   // الصوت المجسم اختياري، والافتراضي ستيريو عادي
     this.enabled = true;
     this.volume = 0.9;
     this._crowdSrcs = [];
+  }
+
+  // ---------- حارس الصوت ----------
+  // المتصفح (خصوصًا سفاري على الآيفون) بيعلّق الـ AudioContext لوحده، وممكن يقفله.
+  // كل صوت بيسأل هنا الأول: لو معلّق بنفكّه، ولو مقفول بنبني الجراف من الأول.
+  ready(){
+    try {
+      if (!this.ctx || this.ctx.state === 'closed'){
+        this._rebuild = true;
+      } else if (this.ctx.state === 'suspended'){
+        try { this.ctx.resume(); } catch(e){}
+      }
+      if (this._rebuild){
+        this._rebuild = false;
+        this.ctx = null; this.master = null; this.sfx = null; this.crowdBus = null; this.duckNode = null;
+        this._panner = null; this._stereo = null; this._spatialBus = null; this._spatialTried = false;
+        this._crowdSrcs = [];
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC){
+          this.ctx = new AC();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = this.volume;
+          this.master.connect(this.ctx.destination);
+          this.sfx = this.ctx.createGain();
+          this.sfx.gain.value = 1.9;
+          this.sfx.connect(this.master);
+          this.duckNode = this.ctx.createGain();
+          this.duckNode.gain.value = 1;
+          this.duckNode.connect(this.master);
+          this.crowdBus = this.ctx.createGain();
+          this.crowdBus.gain.value = this.crowdLevel;
+          this.crowdBus.connect(this.duckNode);
+          this.noise = this._makeNoise(4);
+        }
+      }
+      if (this.ctx && this.ctx.state === 'suspended'){ try { this.ctx.resume(); } catch(e){} }
+      return !!this.ctx && this.enabled !== false;
+    } catch(e){ return false; }
   }
 
   async unlock(){
@@ -58,7 +97,7 @@ export class Sound {
   }
 
   _noiseBurst({ dur = 0.12, type = 'lowpass', freq = 800, q = 1, gain = 0.6, delay = 0, dest = null } = {}){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise; src.loop = true;
@@ -73,7 +112,7 @@ export class Sound {
   }
 
   _tone({ freq = 440, dur = 0.2, type = 'sine', gain = 0.3, delay = 0, slideTo = null, dest = null, vibrato = 0, attack = 0.01 } = {}){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
     o.type = type;
@@ -96,7 +135,7 @@ export class Sound {
 
   // جمهور من طبقتين: دمدمة تحت + حفيف فوق
   startCrowd(){
-    if (!this.ctx || this._crowdSrcs.length) return;
+    if (!this.ready() || this._crowdSrcs.length) return;
     const mk = (type, freq, q, gain, lfoHz, lfoAmt) => {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noise; src.loop = true;
@@ -142,7 +181,7 @@ export class Sound {
     this._spatialTried = true;
     this._spatial = false;
     try {
-      if (!this.ctx) return false;
+      if (!this.ready()) return false;
       const bus = this.ctx.createGain();
       bus.gain.value = (this.spatialLevel != null ? this.spatialLevel : 0.9);
       bus.connect(this.master || this.ctx.destination);
@@ -188,7 +227,7 @@ export class Sound {
   // نوع الصوت: shot / whistle / goal / pass، و pan من -1 (شمال) لـ +1 (يمين)
   play3d(kind, pan){
     if (this.enabled === false) return false;
-    if (!this.ctx) return false;
+    if (!this.ready()) return false;
     if (this.spatial3d === false) return false;
     if (!this.initSpatial()) return false;
     const now = this.ctx.currentTime;
@@ -235,7 +274,7 @@ export class Sound {
   }
 
   crowdSwell(peak = 0.35, dur = 2.2){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     const t = this.ctx.currentTime;
     const g = this.crowdBus.gain;
     g.cancelScheduledValues(t);
@@ -246,13 +285,13 @@ export class Sound {
 
   // تهدئة الجمهور شوية وقت الكلام عشان التعليق يبان
   duckStart(){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     const g = this.duckNode.gain;
     g.cancelScheduledValues(this.ctx.currentTime);
     g.linearRampToValueAtTime(0.85, this.ctx.currentTime + 0.12);
   }
   duckEnd(){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     const g = this.duckNode.gain;
     g.cancelScheduledValues(this.ctx.currentTime);
     g.linearRampToValueAtTime(1, this.ctx.currentTime + 0.3);
@@ -415,7 +454,7 @@ export class Sound {
 
   // الجمهور بيسكت بعد هدف في مرماك
   crowdQuiet(){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     this._noiseBurst({ dur: 1.4, type: 'lowpass', freq: 300, gain: 0.16 });
     this._tone({ freq: 110, slideTo: 70, dur: 0.9, gain: 0.08, type: 'sine' });
   }
@@ -458,7 +497,7 @@ export class Sound {
 
   // نوع الهدف بيغيّر طبقات الصوت
   goal(flavor){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     const kind = typeof flavor === 'string' ? flavor : '';
     const roar = kind === 'header' ? 4.2 : kind === 'long' ? 5.6 : kind === 'freekick' ? 5.2 : kind === 'pen' ? 4.4 : 5;
     this.crowdSwell(kind === 'pen' ? 0.5 : 0.62, roar);
@@ -500,7 +539,7 @@ export class Sound {
   }
 
   winStinger(){
-    if (!this.ctx) return;
+    if (!this.ready()) return;
     this.crowdSwell(0.5, 4);
     this.horn();
     this.drum(10, 0.14);
