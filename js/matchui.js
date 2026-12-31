@@ -37,6 +37,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 export function installMatchUI(Game){
 
   Game.prototype.startMatch = async function(homeId, awayId, userSide, mode, fixture){
+    // تصفير حالة التشغيل: لو ماتش قديم ساب paused أو busy معلّق، الماتش الجديد ما يتأثرش
+    this.paused = false;
+    this.overlay = false;
+    this.busy = false;
+    this._skipIntro = false;
+    this._skipCountdown = false;
     // الموقوفين من الماتش اللي فات
     const myClubId = this.S.clubId;
     const disc = this.S.discipline || (this.S.discipline = {});
@@ -655,12 +661,17 @@ export function installMatchUI(Game){
     }
     const wasPaused = this.paused;
     this.paused = true;
+    let resumed = false;
+    const finish = () => {
+      if (resumed) return;
+      resumed = true;
+      if (!wasPaused && this.M && !this.M.done){ this.paused = false; this.loop(); }
+    };
+    // شبكة أمان: لو الكلام اتقطع أو الوعد ما رجعش، الماتش يكمّل بعد 15 ثانية بالكتير
+    setTimeout(finish, 15000);
     try { this.narr.stop(); } catch(e){}
     const ctx = Object.assign({}, tv, { weather: (this.M && this.M.weather) || tv.weather || null });
     const lines = TV.onDemandLines(ctx);
-    const finish = () => {
-      if (!wasPaused && this.M && !this.M.done){ this.paused = false; this.loop(); }
-    };
     const pr = this.narr.say(lines);
     if (pr && pr.then) pr.then(finish).catch(finish); else finish();
   };
@@ -681,16 +692,20 @@ export function installMatchUI(Game){
     // المراجعة لازم تتسمع على طول: بنوقف اللعب والكلام، بنقول المراجعة والقرار، وبعدين نكمّل
     const wasPaused = this.paused;
     this.paused = true;
+    let resumed = false;
     try { this.narr.stop(); } catch(e){}
     const r = m.requestReview(m.userSide);
     const lines = r.ok ? r.lines : [r.text];
     try { this.sound.whistle && this.sound.whistle(0.35); } catch(e){}
     try { this.sound.play3d && this.sound.play3d('whistle', 0); } catch(e){}
     const finish = () => {
+      if (resumed) return;
+      resumed = true;
       this.updateScoreline();
       try { this.saveMatch(); } catch(e){}
-      if (!wasPaused){ this.paused = false; this.loop(); }
+      if (!wasPaused && this.M && !this.M.done){ this.paused = false; this.loop(); }
     };
+    setTimeout(finish, 15000);
     const pr = this.narr.say(lines);
     if (pr && pr.then) pr.then(finish).catch(finish); else finish();
   };
