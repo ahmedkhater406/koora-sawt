@@ -79,5 +79,21 @@ export const FOREIGN_CLUBS = [
   { id:'vita', name:'فيتا كلوب', short:'فيتا', nick:'الفهود', city:'كينشاسا', stadium:'استاد الشهداء', coach:'كابتن راؤول', chant:'drums', style:'defensive', att:78, mid:79, def:80, region:'african', identity:'الفهود، دفاع صلب وجمهور بيعشق المفاجآت.', chair:'أحمد خاطر',
     legends:[{name:'شاباني نوندا',pos:'ATT',rating:81},{name:'تريسور مبوتو',pos:'ATT',rating:86},{name:'لومانا لوالوا',pos:'MID',rating:79}] },
   { id:'gor', name:'غور ماهيا', short:'غور', nick:'كورال', city:'نيروبي', stadium:'استاد نيايو', coach:'كابتن جوناثان مكينا', chant:'clap', style:'balanced', att:77, mid:78, def:78, region:'african', identity:'كورال نيروبي، فريق بيغلّب الكبار على أرضه.', chair:'أحمد خاطر',
-    legends:[{name:'دينيس أوليتش',pos:'ATT',rating:80},{name:'مايكل أولونغا',pos:'MID',rating:78},{name:'جون أويامبا',pos:'DEF',rating:77}] }
+    legends:[{name:'دينيس أوليتش',pos:'ATT',rating:80},{name:'مايكل أولونغا',pos:'MID',rating:78},{name:'جون أويامبا',pos:'DEF',rating:77}] },
+  { id:'leverkusen', name:'باير ليفركوزن', short:'ليفركوزن', nick:'الصيادلة', city:'ليفركوزن', stadium:'استاد باي أرينا', coach:'كابتن تشابي ألونسو', chant:'clap', style:'pressing', att:87, mid:88, def:85, region:'euro', identity:'الصيادلة، ضغط عالي وكورة سريعة على الأرض.', chair:'أحمد خاطر',
+    legends:[{name:'ميشيل بالاك',pos:'MID',rating:89},{name:'أوليفر نويفيل',pos:'MID',rating:85},{name:'بيرند لينو',pos:'GK',rating:84}] },
+  { id:'marseille', name:'مارسيليا', short:'مارسيليا', nick:'الأولمبي', city:'مارسيليا', stadium:'استاد فيلودروم', coach:'كابتن جان لوي غاسيه', chant:'horns', style:'attacking', att:84, mid:84, def:82, region:'euro', identity:'الفيلودروم، جمهور بيولّع المدرجات كل ماتش.', chair:'أحمد خاطر',
+    legends:[{name:'ديدييه دروغبا',pos:'ATT',rating:88},{name:'فرانك ريبيري',pos:'MID',rating:87},{name:'ماثيو فالبوينا',pos:'MID',rating:84}] },
+  { id:'lyon', name:'ليون', short:'ليون', nick:'الأسود', city:'ليون', stadium:'استاد غروباما', coach:'كابتن بيير ساج', chant:'clap', style:'balanced', att:83, mid:85, def:82, region:'euro', identity:'أسود ليون، أكاديمية قوية ووسط بيلعب كورة.', chair:'أحمد خاطر',
+    legends:[{name:'جونينيو',pos:'MID',rating:88},{name:'كريم بنزيمة',pos:'ATT',rating:90},{name:'جون تيكل',pos:'MID',rating:83}] },
+  { id:'lazio', name:'لاتسيو', short:'لاتسيو', nick:'النسور', city:'روما', stadium:'استاد الأولمبيكو', coach:'كابتن ماوريتسيو ساري', chant:'clap', style:'balanced', att:84, mid:85, def:84, region:'euro', identity:'نسور روما، تنظيم وصبر في البناء.', chair:'أحمد خاطر',
+    legends:[{name:'بافل نيدفيد',pos:'MID',rating:89},{name:'سيموني إنزاغي',pos:'ATT',rating:87},{name:'ميروسلاف كلوزه',pos:'ATT',rating:86}] },
+  { id:'sevilla', name:'إشبيلية', short:'إشبيلية', nick:'الأندلسي', city:'إشبيلية', stadium:'استاد رامون سانشيز بيزخوان', coach:'كابتن خوسيه لويس منديليبار', chant:'horns', style:'balanced', att:83, mid:84, def:84, region:'euro', identity:'الأندلسي، ملك الدوري الأوروبي، ومدرجات حامية.', chair:'أحمد خاطر',
+    legends:[{name:'خيسوس نافاس',pos:'MID',rating:86},{name:'كريس',pos:'DEF',rating:85},{name:'خوليو بابتيستا',pos:'ATT',rating:85}] },
+  { id:'feyenoord', name:'فينورد', short:'فينورد', nick:'الفريق الأحمر', city:'روتردام', stadium:'استاد دي كويب', coach:'كابتن آرني سلوت', chant:'drums', style:'pressing', att:83, mid:83, def:82, region:'euro', identity:'الفريق الأحمر، دي كويب وصوت المدرجات.', chair:'أحمد خاطر',
+    legends:[{name:'روبن فان بيرسي',pos:'ATT',rating:88},{name:'جيراردو',pos:'MID',rating:83},{name:'يوهان كرويف',pos:'ATT',rating:93}] },
+  { id:'fenerbahce2', name:'بشكتاش', short:'بشكتاش', nick:'النسور السوداء', city:'إستانبول', stadium:'استاد فودافون بارك', coach:'كابتن شنول غونيش', chant:'horns', style:'attacking', att:82, mid:82, def:80, region:'euro', identity:'النسور السوداء، ديربي إستانبول وصوت جمهور بيعمل رعب.', chair:'أحمد خاطر',
+    legends:[{name:'ريكاردو كواريسما',pos:'MID',rating:84},{name:'ماريو غوميز',pos:'ATT',rating:85},{name:'شنول غونيش',pos:'ATT',rating:83}] },
+  { id:'kairat', name:'كايرات ألماتي', short:'كايرات', nick:'الصقور', city:'ألماتي', stadium:'استاد ألماتي المركزي', coach:'كابتن أليكسي', chant:'clap', style:'defensive', att:78, mid:79, def:80, region:'asia', identity:'صقور كازاخستان، دفاع منظم ورحلات طويلة للخصوم.', chair:'أحمد خاطر',
+    legends:[{name:'أندريه أرشافين',pos:'MID',rating:83},{name:'تيمور بيك',pos:'ATT',rating:78},{name:'ألكسندر كيروف',pos:'DEF',rating:77}] }
 ];
