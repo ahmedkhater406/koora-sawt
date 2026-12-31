@@ -464,7 +464,7 @@ export function installMatchUI(Game){
     });
     const first = box.querySelector('button');
     if (first) first.focus();
-    if (this.S.mode === 'tts' && prompt) this.narr.say(prompt);
+    if (prompt) this.narr.say(prompt);
   };
 
   Game.prototype.renderActions = function(pending){
@@ -480,7 +480,7 @@ export function installMatchUI(Game){
     });
     const first = box.querySelector('button');
     if (first) first.focus();
-    if (this.S.mode === 'tts'){
+    {
       const labels = pending.choices.map(c => c.label).join('، ولا ');
       this.narr.say('قرارك: ' + labels + '؟');
     }
@@ -1415,7 +1415,7 @@ export function installMatchUI(Game){
         box.appendChild(b);
       });
       const first = box.querySelector('button'); if (first) first.focus();
-      if (this.S.mode === 'tts' && prompt) this.narr.say(prompt);
+      if (prompt) this.narr.say(prompt);
     });
   };
 
@@ -1463,10 +1463,6 @@ export function installMatchUI(Game){
       note.textContent = 'جهازك مفيهوش صوت عربي متاح، فاللعبة بستخدم قارئ الشاشة. تقدر تنزّل صوت عربي من إعدادات الجهاز وتختار صوت اللعبة تاني.';
       body.appendChild(note);
     }
-    mkGroup('مين يقرأ التعليق؟', [
-      { value: 'tts', label: 'صوت اللعبة' },
-      { value: 'sr', label: 'قارئ الشاشة' }
-    ], S.mode, async v => { S.mode = v; this.narr.setMode(v); await this.sound.unlock(); this.narr.say('تم.'); });
     mkGroup('مستوى الصعوبة', [
       { value: 'easy', label: 'سهل' },
       { value: 'normal', label: 'متوسط' },
