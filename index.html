@@ -35,6 +35,7 @@
       <button type="button" class="big" id="btn-mode-sr">قارئ الشاشة يقرأ لي</button>
       <p class="hint">اختار دي لو بتستخدم VoiceOver أو TalkBack. اللعبة هتسيب القراءة لقارئ الشاشة، وهي بتشتغل بالأصوات بس.</p>
       <button type="button" class="big" id="btn-mode-tts">صوت اللعبة يقرأ لي</button>
+      <button type="button" class="big secondary" id="btn-mode-sound">الصوت والقراءة (السرعة والصوت)</button>
       <p class="hint">اختار دي لو مش بتستخدم قارئ شاشة، أو عايز صوت تعليق مصري طبيعي. اللعبة هتتكلم لوحدها.</p>
     </div>
   </section>
@@ -91,6 +92,7 @@
       <button type="button" class="big" id="btn-records">الإنجازات والسجلات</button>
       <button type="button" class="big" id="btn-daily">تحدي اليوم</button>
       <button type="button" class="big" id="btn-career">الكارير المحفوظ</button>
+      <button type="button" class="big" id="btn-sound">الصوت والقراءة</button>
       <button type="button" class="big" id="btn-settings">الإعدادات</button>
       <button type="button" class="big" id="btn-install">ثبّت اللعبة على شاشتك</button>
       <button type="button" class="big" id="btn-help">شرح اللعبة</button>
@@ -359,6 +361,11 @@
   </section>
 
   <!-- 7. الشرح -->
+  <section class="screen" id="screen-sound" hidden aria-labelledby="h-sound">
+    <h2 id="h-sound" tabindex="-1">الصوت والقراءة</h2>
+    <div id="sound-body"></div>
+  </section>
+
   <section class="screen" id="screen-tv" hidden aria-labelledby="h-tv">
     <h2 id="h-tv" tabindex="-1">القنوات الناقلة والبث</h2>
     <div id="tv-body"></div>
