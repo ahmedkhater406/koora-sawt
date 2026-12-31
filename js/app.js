@@ -34,6 +34,28 @@ function announceFallback(text){
   } catch(e){}
 }
 
+// مراقب التعطل: لو حصل خطأ والكلام وقف بعده، يبقى اللعبة فعلًا واقفة،
+// ساعتها بنقولها بالصوت وبنطلع زرار تحديث. لو اللعبة كملت كلامها، الخطأ بيعدي بصمت.
+let _lastSaidAt = Date.now();
+let _problemShown = false;
+try {
+  const _origSay = narrator.say.bind(narrator);
+  narrator.say = function(){ _lastSaidAt = Date.now(); return _origSay.apply(null, arguments); };
+} catch(e){}
+function watchForFreeze(msg){
+  if (_problemShown) return;
+  const errAt = Date.now();
+  setTimeout(() => {
+    if (_problemShown) return;
+    if (_lastSaidAt > errAt + 500) return;   // اللعبة لسه بتتكلم، يبقى مكمّلة
+    _problemShown = true;
+    try { if (window.__kooraBootProblem) { window.__kooraBootProblem(msg); return; } } catch(e){}
+    announceFallback('اللعبة وقفت. دوس تحديث الصفحة وجرّب تاني.');
+  }, 20000);
+}
+window.addEventListener('error', (e) => { try { watchForFreeze(e && e.message); } catch(err){} });
+window.addEventListener('unhandledrejection', (e) => { try { watchForFreeze((e && e.reason && e.reason.message) || 'promise'); } catch(err){} });
+
 async function start(){
   // وقت السيرفر الأول، عشان البطولات تمشي بوقت واحد مهما كانت ساعة الجهاز
   try {
