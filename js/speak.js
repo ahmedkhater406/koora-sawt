@@ -75,14 +75,22 @@ export class Narrator {
   _chunks(line){
     const text = String(line || '').trim();
     if (text.length <= 170) return [text];
-    const parts = text.split(/(?<=[.؟!،])\s+/);
-    const out = []; let buf = '';
+    // تقسيم من غير RegExp lookbehind: سفاري القديم (آيفون iOS 15) بيفشل في تحليلها
+    // وبيوقف الملف كله، فبنقسم يدوي على علامات الوقف.
+    const parts = [];
+    let buf = '';
+    for (const ch of text){
+      buf += ch;
+      if (ch === '.' || ch === '؟' || ch === '!' || ch === '،'){ if (buf.trim()) parts.push(buf.trim()); buf = ''; }
+    }
+    if (buf.trim()) parts.push(buf.trim());
+    const out = []; let acc = '';
     for (const part of parts){
       if (!part) continue;
-      if ((buf + ' ' + part).trim().length > 170 && buf){ out.push(buf.trim()); buf = part; }
-      else buf = (buf ? buf + ' ' : '') + part;
+      if ((acc + ' ' + part).trim().length > 170 && acc){ out.push(acc.trim()); acc = part; }
+      else acc = (acc ? acc + ' ' : '') + part;
     }
-    if (buf.trim()) out.push(buf.trim());
+    if (acc.trim()) out.push(acc.trim());
     return out.length ? out : [text];
   }
 
