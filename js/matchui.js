@@ -464,13 +464,19 @@ export function installMatchUI(Game){
         $('#match-last').textContent = b.line;
         this.updateScoreline();
         this.sound.duckStart();
+        // شبكة أمان: لو الكلام اتقطع، الصوت ما يفضلش مكتوم
+        const unduck = setTimeout(() => { try { this.sound.duckEnd(); } catch(e){} }, 12000);
         const voice = { remember: false };
         if (b.who === 'coach'){ voice.pitch = 0.72; voice.rate = Math.min(1.05, (this.S.rate || 1) * 0.95); }
         else if (b.who === 'captain'){ voice.pitch = 0.82; voice.rate = Math.min(1.1, (this.S.rate || 1) * 1.0); }
         else if (b.who === 'rival'){ voice.pitch = 0.55; voice.rate = Math.min(1.05, (this.S.rate || 1) * 0.9); }
-        await this.narr.say(b.line, voice);
-        if (b.ring) await wait(b.ring);
-        this.sound.duckEnd();
+        try {
+          await this.narr.say(b.line, voice);
+          if (b.ring) await wait(b.ring);
+        } finally {
+          clearTimeout(unduck);
+          try { this.sound.duckEnd(); } catch(e){}
+        }
       }
     }
   };
@@ -501,6 +507,8 @@ export function installMatchUI(Game){
       }
       this.updateScoreline();
       this.saveMatch();
+      // حارس الصوت: لو المتصفح علّق الصوت، بنفكّه في أول فرصة
+      try { if (!this._lastAudioCheck || Date.now() - this._lastAudioCheck > 4000){ this._lastAudioCheck = Date.now(); this.sound.ready(); } } catch(e){}
       if (this.M.done) break;
       if (this.overlay){ this.busy = false; this.pending = r.pending || null; return; }
       // الاستوديو بين الشوطين بيشتغل قبل أي حاجة تانية في نص الوقت
@@ -1434,20 +1442,24 @@ export function installMatchUI(Game){
       await this.narr.say(q.q);
       const picked = await new Promise(resolve => {
         const row = document.createElement('div'); row.className = 'choices';
+        // لو اللمسة ضاعت أو الشاشة قفلت، الماتش ما يقفش للأبد
+        const bail = setTimeout(() => resolve(null), 120000);
         q.opts.forEach(o => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'big'; b.textContent = o.t;
-          b.addEventListener('click', () => { row.innerHTML = ''; resolve(o); });
+          b.addEventListener('click', () => { clearTimeout(bail); row.innerHTML = ''; resolve(o); });
           row.appendChild(b);
         });
         body.appendChild(row);
         const f = row.querySelector('button'); if (f) f.focus();
       });
-      for (const l of STUDIO.apply(this.S, picked)) await this.narr.say(l);
+      if (picked) for (const l of STUDIO.apply(this.S, picked)) await this.narr.say(l);
+      else await this.narr.say('مفيش تغيير في الخطة. هنكمل بنفس الأسلوب.');
       L.save(this.S);
+    } catch(e){} finally {
       this.overlay = false;
       this.show('match', { focus: false });
-    } catch(e){ this.overlay = false; this.show('match', { focus: false }); }
+    }
   };
 
   // استوديو بعد الماتش
