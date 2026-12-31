@@ -189,6 +189,7 @@ export class Game {
     const btg = $('#btn-tactic'); if (btg) btg.addEventListener('click', () => this.showTactic());
     const bvr = $('#btn-var'); if (bvr) bvr.addEventListener('click', () => this.requestVarReview());
     const bbc = $('#btn-broadcast'); if (bbc) bbc.addEventListener('click', () => this.sayBroadcast());
+    const bdc = $('#btn-decisions'); if (bdc) bdc.addEventListener('click', () => this.sayDecisions());
     const btd = $('#btn-today'); if (btd) btd.addEventListener('click', () => this.sayToday());
     const bcp = $('#btn-compare'); if (bcp) bcp.addEventListener('click', () => this.sayCompare());
     const bsc2 = $('#btn-scout'); if (bsc2) bsc2.addEventListener('click', () => this.sayScout());
