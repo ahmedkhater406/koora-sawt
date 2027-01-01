@@ -64,9 +64,25 @@ export function installMatchUI(Game){
     this.M = new Match({ homeId, awayId, userSide, suspended: isIntl ? [] : [...suspended, ...injured], needsWinner: mode === 'cup' || mode === 'friendly' || mode === 'world' || !!intlKnockout, squad: isIntl ? (this.S.nationSquad || null) : this.matchSquad() });
     this.M.difficulty = this.S.difficulty || 'normal';
     this.mode = mode;
+    // لو اللاعب انسحب والماتش اتقفل في نص المقدمة، بنقف هنا ومش بنكمل كلام
+    const startedMatch = this.M;
+    const alive = () => !!this.M && this.M === startedMatch;
     this.needsWinner = mode === 'challenge' ? false : mode === 'cup' || mode === 'friendly' || mode === 'world' || !!intlKnockout || (mode === 'cont' && this.S.continental && this.S.continental.stage !== 'groups') || (mode === 'confed' && this.S.confed && this.S.confed.stage !== 'groups') || (mode === 'host' && this.S.hostCup && this.S.hostCup.stage !== 'groups');
     this.fixture = fixture;
     this.userSide = userSide;
+    // تدريب الأسبوع بيتستهلك في أول ماتش بعده
+    this._trainingNote = null;
+    try {
+      const tf = this.S.trainingFocus;
+      if (tf && tf.unit && !isIntl){
+        const effect = tf.unit === 'att' ? 'مهاجمينك داخلين الماتش أخطر من العادة'
+          : tf.unit === 'mid' ? 'وسطك داخل الماتش ماسك الكورة أحسن من العادة'
+          : 'خط دفاعك داخل الماتش مقفول أكتر من العادة';
+        this._trainingNote = `تدريب الأسبوع: ${tf.label}. ${effect}، وده هيبان في قوة الفريق في الماتش.`;
+        this.S.trainingFocus = null;
+        L.save(this.S);
+      }
+    } catch(e){}
     this.saveMatch();
     this.paused = false;
     this.lastLines = [];
@@ -90,6 +106,7 @@ export function installMatchUI(Game){
     if (injured.length){
       await this.narr.say(`وفي ${injured.length} مصابين مش هيلعبوا النهاردة: ${injured.map(n => `${n} ${CAREER.injuryText(this.S, n)}`).join('، و')}.`);
     }
+    if (this._trainingNote) await this.narr.say(this._trainingNote);
     // المحلل بيقول نقطة ضعف الخصم قبل الماتش
     try {
       if (this.S.staff && this.S.staff.analyst){
@@ -151,11 +168,13 @@ export function installMatchUI(Game){
       await this.narr.say(TV.openingLines(this.tv)[0]);
       try { if (this.M && this.M.weather) await this.narr.say(WX.line(this.M.weather)); } catch(e){}
     } catch(e){}
+    if (!alive()) return;
     await this.narr.say(`${hc.name}، ${hc.nick}، ضد ${ac.name}، ${ac.nick}. إنت بتلعب بـ${me}.`);
     // الملعب: لو الماتش بره أرضك (أو بره مصر) بنقولها صريح
     const iAmAway = userSide === 1;
     const myTeam = CLUB_BY_ID[this.S.clubId] || hc;
     const abroad = iAmAway && hc.city && myTeam && hc.city !== myTeam.city;
+    if (!alive()) return;
     await this.narr.say(C.venue(hc.stadium, hc.city, iAmAway, abroad));
     // لوحة التوقعات: محللين بيتوقعوا النتيجة قبل الصافرة.
     // دي مش بتتخطى مع "اختصر المقدمة": القناة والتوقع بيتقالوا دايًا.
@@ -194,10 +213,13 @@ export function installMatchUI(Game){
         await this.narr.say(`الحكم ${sus.name} موقوف بقرار الاتحاد، فمش هيدير الماتش النهاردة. الحكم النهاردة ${ref.name}.`);
       }
     } catch(e){}
+    if (!alive()) return;
     this.referee = ref;
-    try { this.M.refBias = refBias(ref.name); } catch(e){ this.M.refBias = 0; }
+    try { if (this.M) this.M.refBias = refBias(ref.name); } catch(e){ if (this.M) this.M.refBias = 0; }
     await this.narr.say(C.referee(ref.name, REF_STYLE_TEXT[ref.style] || 'متوازن', ref.note, compName));
+    if (!alive()) return;
     await this.narr.say(C.buildUp(hc.stadium));
+    if (!alive()) return;
     this.sound.crowdSwell(0.3, 2.5);
     // زرار يختصر المقدمة لو مش عايز يسمعها كلها
     this._skipIntro = false;
@@ -357,6 +379,12 @@ export function installMatchUI(Game){
       else if (p.role === 'MID') r += bonus.mid;
       else r += bonus.def;
       if (this.S.trainingBoost) r += this.S.trainingBoost;         // تدريب إضافي
+      // تدريب الأسبوع: بيزوّد الوحدة اللي اتدربت بس، في الماتش اللي بعديه
+      const tf = this.S.trainingFocus;
+      if (tf && tf.unit){
+        const unitRole = tf.unit === 'att' ? 'ATT' : tf.unit === 'mid' ? 'MID' : null;
+        if (unitRole ? p.role === unitRole : (p.role === 'DEF' || p.role === 'GK')) r += 2.5;
+      }
       const sb = this.S.studioBoost;
       if (sb && Date.now() - (sb.when || 0) < 3 * 60 * 60 * 1000){
         if (p.role === 'ATT') r += (sb.att || 0) * 1.5;
