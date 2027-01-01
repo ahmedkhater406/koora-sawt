@@ -1,5 +1,5 @@
 // البطولات: الدوري والكأس، الجدول، والحفظ في المتصفح.
-import { CLUBS, CLUB_BY_ID, FOREIGN_CLUBS } from './data.js';
+import { CLUBS, CLUB_BY_ID, FOREIGN_CLUBS, squadFor } from './data.js';
 import { quickSim } from './match.js';
 import { detSim } from './deterministic.js';
 import { now } from './clock.js';
@@ -336,6 +336,29 @@ export function recordResult(league, fixture, hs, as){
 }
 
 // خلص الجولة: حاكي باقي الماتشات وكمّل
+// كل هدف في الدوري بيتكتب على اسم لاعب حقيقي من قايمة النادي (مش أرقام سايبة)
+export function attributeGoals(league, fixture){
+  if (!fixture || fixture.hs === null || fixture._attributed) return;
+  fixture._attributed = true;
+  league.topScorers = league.topScorers || {};
+  const add = (clubId, n) => {
+    if (!n) return;
+    let sq = [];
+    try { sq = squadFor(clubId).filter(p => p.role === 'ATT' || p.role === 'MID').slice(0, 8); } catch(e){ sq = []; }
+    if (!sq.length) return;
+    let seed = ((league.seed || 7) + fixture.round * 131 + String(clubId).length * 17) >>> 0;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    for (let i = 0; i < n; i++){
+      const p = sq[Math.floor(rnd() * sq.length)];
+      const cur = league.topScorers[p.name] || { goals: 0, club: clubId };
+      cur.goals = (cur.goals || 0) + 1; cur.club = clubId;
+      league.topScorers[p.name] = cur;
+    }
+  };
+  add(fixture.home, fixture.hs);
+  add(fixture.away, fixture.as);
+}
+
 export function finishRound(league, clubId){
   const fixtures = roundFixtures(league, league.round);
   fixtures.forEach((f, i) => {
@@ -343,6 +366,7 @@ export function finishRound(league, clubId){
       const r = detSim(league.seed, league.round, i, f.home, f.away);
       f.hs = r.home; f.as = r.away;
     }
+    try { attributeGoals(league, f); } catch(e){}
   });
   league.round = Math.min(league.totalRounds, league.round + 1);
   return league;
