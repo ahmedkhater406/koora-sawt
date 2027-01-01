@@ -164,6 +164,42 @@ export function bidLine(S, bid){
   return `عرض من ${c ? c.name : bid.fromClub} على ${bid.playerName} بـ${moneyText(bid.price)}`;
 }
 
+// ---------- التفاوض على العرض ----------
+// كل نادي بيشتري عنده سقف مخفي. طلبك إما يقربه، أو يخليه يدفع أكتر، أو يمشي.
+export function bidCeiling(bid){
+  if (!bid.ceiling){
+    bid.ceiling = Math.max(bid.price + 200000, Math.round(bid.price * (1.12 + Math.random() * 0.33) / 100000) * 100000);
+  }
+  return bid.ceiling;
+}
+
+export function counterBid(S, bid, ask){
+  ensure(S);
+  const c = CLUB_BY_ID[bid.fromClub];
+  const name = c ? c.name : bid.fromClub;
+  const ceiling = bidCeiling(bid);
+  const a = Math.round(Number(ask) / 100000) * 100000;
+  if (!(a > bid.price)) return { ok: false, msg: `لازم تطلب أكتر من ${moneyText(bid.price)} عشان فيه تفاوض.` };
+  bid.attempts = (bid.attempts || 0) + 1;
+  if (bid.attempts > 2){
+    S.bids = S.bids.filter(x => x.id !== bid.id);
+    return { ok: true, walked: true, msg: `${name} قال خلاص مفيش كلام تاني وسحب العرض. ${bid.playerName} هيفضل معاك.` };
+  }
+  if (a > ceiling * 1.25){
+    S.bids = S.bids.filter(x => x.id !== bid.id);
+    return { ok: true, walked: true, msg: `${name} سمع طلبك ${moneyText(a)} وقال إن ده بعيد جدًا عنه، وسحب العرض. ${bid.playerName} هيفضل معاك.` };
+  }
+  if (a <= ceiling){
+    bid.price = a;
+    bid.negotiated = true;
+    return { ok: true, agreed: true, price: a, msg: `${name} وافق على ${moneyText(a)}. العرض بقى قدامك: اقبل أو ارفض.` };
+  }
+  // طلبك فوق سقفه: بيقول رقمه الأخير وبيحطه على الطاولة
+  bid.price = ceiling;
+  bid.negotiated = true;
+  return { ok: true, agreed: false, price: ceiling, msg: `${name} قال إن أقصى حاجة عنده ${moneyText(ceiling)}، وده اللي يقدر يدفعه. العرض بقى ${moneyText(ceiling)}، وتقدر تقبل أو تطلب تاني مرة واحدة بس.` };
+}
+
 export function acceptBid(S, bid){
   ensure(S);
   const idx = S.squad.findIndex(p => p.name === bid.playerName);
@@ -175,7 +211,7 @@ export function acceptBid(S, bid){
   S.transfers.push({ in: null, out: bid.playerName, price: bid.price, when: Date.now() });
   S.bids = S.bids.filter(b => b.id !== bid.id);
   const c = CLUB_BY_ID[bid.fromClub];
-  return { ok: true, msg: `بعت ${bid.playerName} لـ${c ? c.name : bid.fromClub} بـ${moneyText(bid.price)}. الميزانية بقت ${moneyText(S.budget)}.` };
+  return { ok: true, msg: `بعت ${bid.playerName} إلى ${c ? c.name : bid.fromClub} بـ${moneyText(bid.price)}. الميزانية بقت ${moneyText(S.budget)}.` };
 }
 
 export function rejectBid(S, bid){
