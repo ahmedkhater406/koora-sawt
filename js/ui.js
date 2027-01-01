@@ -17,6 +17,7 @@ import * as DISC from './discipline.js';
 import * as STAFF from './staff.js';
 import * as SALARIES from './salaries.js';
 import * as SCREENS from './screens.js';
+import { Listen } from './listen.js';
 import * as APPEALS from './appeals.js';
 import * as BOARDMEETING from './boardmeeting.js';
 import { detSim } from './deterministic.js';
@@ -145,6 +146,8 @@ export class Game {
     $('#btn-intl-play').addEventListener('click', () => this.playIntlMatch(false));
     $('#btn-intl-back').addEventListener('click', () => this.show('home'));
     $('#btn-callup-back').addEventListener('click', () => this.renderNation());
+    $('#btn-listen').addEventListener('click', () => Listen.open(this));
+    $('#btn-listen-back').addEventListener('click', () => { Listen.active = false; Listen.M = null; this.show('home'); });
     $('#btn-watch').addEventListener('click', () => this.renderWatch());
     $('#btn-watch-back').addEventListener('click', () => this.show('home'));
     $('#btn-tbl').addEventListener('click', () => this.renderDataScreen('tbl'));
