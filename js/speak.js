@@ -97,6 +97,21 @@ export class Narrator {
     return out.length ? out : [text];
   }
 
+  // لو الطابور علّق (busy واقف من غير تقدّم)، بنفكّه بدل ما الصوت يموت في اللعبة كلها
+  _watchdog(){
+    try {
+      if (!this.busy) return;
+      const last = this._lastProgress || 0;
+      if (Date.now() - last > 8000){
+        if (this._currentJob){ try { this._currentJob.resolve(); } catch(e){} this._currentJob = null; }
+        for (const job of this.queue){ try { job.resolve(); } catch(e){} }
+        this.queue = [];
+        this.busy = false;
+        this._lastProgress = Date.now();
+      }
+    } catch(e){}
+  }
+
   say(lines, opts = {}){
     const list = Array.isArray(lines) ? lines : [lines];
     const flat = [];
@@ -107,22 +122,34 @@ export class Narrator {
     return new Promise(resolve => {
       this.queue.push({ lines: clean, resolve, pitch: opts.pitch, rate: opts.rate });
       if (!this.busy) this._next();
+      else {
+        this._watchdog();
+        setTimeout(() => this._watchdog(), 4000);
+      }
     });
   }
 
   async _next(){
-    if (this.busy) return;
+    if (this.busy){ this._watchdog(); return; }
     const job = this.queue.shift();
     if (!job){ this.busy = false; return; }
     this.busy = true;
     this._currentJob = job;
-    for (const line of job.lines){
-      await this._utter(line, job);
+    this._lastProgress = Date.now();
+    try {
+      for (const line of job.lines){
+        this._lastProgress = Date.now();
+        try { await this._utter(line, job); } catch(e){}
+        this._lastProgress = Date.now();
+      }
+    } catch(e){
+      // أي خطأ في الكلام ما يقفلش الطابور
+    } finally {
+      this.busy = false;
+      this._currentJob = null;
+      try { job.resolve(); } catch(e){}
+      if (this.queue.length) this._next();
     }
-    this.busy = false;
-    this._currentJob = null;
-    job.resolve();
-    if (this.queue.length) this._next();
   }
 
   _utter(line, job){
