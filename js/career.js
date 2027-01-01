@@ -251,8 +251,13 @@ export function applyTraining(S, id){
   picked.forEach(p => { p.rating = Math.min(95, p.rating + 1); });
   S.training.lastRound = S.league ? S.league.round : 1;
   S.training.sessions = (S.training.sessions || 0) + 1;
+  const unit = id === 'att' ? 'att' : id === 'mid' ? 'mid' : 'def';
+  S.trainingFocus = { unit, label: opt.label, round: S.league ? S.league.round : 1 };
   const names = picked.map(p => `${p.name} بقى ${p.rating}`).join('، و');
-  return { ok: true, improved: picked.map(p => p.name), msg: `دربت ${opt.label}. ${names}.` };
+  const effect = unit === 'att' ? 'مهاجمينك هيدخلوا الماتش الجاي أخطر من العادة'
+    : unit === 'mid' ? 'وسطك هيمسك الكورة ويوصّل أحسن في الماتش الجاي'
+    : 'خط دفاعك هيكون مقفول أكتر في الماتش الجاي';
+  return { ok: true, improved: picked.map(p => p.name), msg: `دربت ${opt.label}. ${names}. وكمان ${effect} بسبب تدريب الأسبوع.` };
 }
 
 // ---------- لياقة وتدريب فردي ----------
