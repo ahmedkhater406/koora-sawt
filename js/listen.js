@@ -3,6 +3,7 @@
 import { Match } from './match.js';
 import { CLUB_BY_ID } from './data.js';
 import * as L from './league.js';
+import * as TV from './tv.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -136,6 +137,19 @@ export const Listen = {
     }
     this._life = setTimeout(() => this.heartbeat(game, M), 4000);
     // الماتش بيتحرك بمؤقت عادي (setInterval)، مش بوعد كلام ولا requestAnimationFrame
+    // هوية البث: القناة والمعلق (زي أي بث بيتسمع)
+    try {
+      const tvKey = (game.S.league && game.S.league.round) ? 'league' : 'league';
+      this.tv = TV.pickFor(tvKey, (game.S.league && game.S.league.round) || 0);
+      this.tv.place = CLUB_BY_ID[fx.home] ? CLUB_BY_ID[fx.home].stadium : '';
+      const hc = CLUB_BY_ID[fx.home], ac = CLUB_BY_ID[fx.away];
+      if (hc && ac){
+        const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
+        this.tv.myRating = rate(hc); this.tv.oppRating = rate(ac); this.tv.isHome = true;
+      }
+      this._say(game, TV.openingLines(this.tv)[0]);
+    } catch(e){}
+    this._halfSaid = false;
     this._lastMinute = -1;
     this._sameTicks = 0;
     this._ticker = setInterval(() => this._tick(game, M), 900);
@@ -179,6 +193,14 @@ export const Listen = {
         break;   // سطر واحد كل نبضة، عشان ما يتكدّسش كلام
       }
     }
+    // استوديو ما بين الشوطين: بيتقال مرة واحدة عند الدقيقة 45
+    if (!this._halfSaid && M.minute >= 45){
+      this._halfSaid = true;
+      try {
+        game.narr.say(`وقفة بين الشوطين. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`, { remember: false });
+        if (this.tv) game.narr.say(TV.halftimeLine(this.tv), { remember: false });
+      } catch(e){}
+    }
     // حارس: لو الدقيقة واقفة، بنزق الماتش للأمام
     if (M.minute === this._lastMinute){ this._sameTicks++; } else { this._sameTicks = 0; this._lastMinute = M.minute; }
     if (this._sameTicks >= 3){
@@ -199,6 +221,7 @@ export const Listen = {
       game.narr.say(`خلص الماتش. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`);
       const mom = M.manOfTheMatch();
       if (mom) game.narr.say(`أحسن لاعب في الماتش: ${mom.name} من ${M.sides[M.userSide].club.short}.`);
+      if (this.tv) game.narr.say(TV.fulltimeLine(this.tv));
     } catch(e){}
     try {
       const lg = game.S.league;
