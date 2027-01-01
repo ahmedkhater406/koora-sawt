@@ -1022,6 +1022,10 @@ export class Game {
     const tb = $('#btn-training');
     if (tb) tb.textContent = CAREER.trainingReady(this.S) ? 'التدريب (متاح دلوقتي)' : 'التدريب (بعد الجولة الجاية)';
     this.show('home', { speak: null });
+    if (!this._sectionsSaid){
+      this._sectionsSaid = true;
+      extra += ' القايمة متقسمة أربع أقسام: ماتشاتك، البطولات والجداول، فريقك والإدارة، وملفك وشاشاتك — وبتنقّل بينهم بعناوين الأقسام.';
+    }
     this.announce(line + extra + ` ${VERSION_SPOKEN}`);
     homeNews.forEach(n => this.narr.say(n));
   }
