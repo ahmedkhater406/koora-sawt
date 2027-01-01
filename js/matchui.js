@@ -382,6 +382,19 @@ export function installMatchUI(Game){
     this.lastLines = [];
     try { this.sound.unlock(); this.sound.startCrowd(); } catch(e){}
     this.show('match', { focus: false });
+    // شاشة المستمع: مفيش أي أزرار إدارة، بس زرار واحد يخرج من البث
+    try {
+      const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = true;
+      const acts = $('#match-actions');
+      if (acts){
+        acts.innerHTML = '';
+        const out = document.createElement('button');
+        out.type = 'button'; out.className = 'big secondary'; out.id = 'btn-leave-watch';
+        out.textContent = 'اطلع من البث (ماتشك ما بيتأثرش)';
+        out.addEventListener('click', () => this.stopWatching());
+        acts.appendChild(out);
+      }
+    } catch(e){}
     this.updateScoreline();
     try {
       await this.narr.say(`ده ماتش بتسمعه بس، مش ماتشك. ${M.homeName} ضد ${M.awayName}. مفيش قرارات ولا تبديلات ولا مسؤولية، إنت مستمع. تقدر تطلع في أي وقت من غير ما يحصل حاجة لفريقك.`);
@@ -396,18 +409,36 @@ export function installMatchUI(Game){
       await this.narr.say(`الحكم ${ref.name}. يلا، الصافرة.`);
     } catch(e){}
     let guard = 0;
+    let lastMinute = -1;
+    let stalls = 0;
     while (this.M === M && !M.done && guard < 400){
       guard++;
+      // النظام هو اللي بيلعب الفريقين: مفيش أي قرار بيستنى حد
+      try { M.pending = null; } catch(e){}
       let r;
       try { r = M.next(); } catch(e){ break; }
       try { await this.playBeats(r.beats || []); } catch(e){}
-      if (r.pending){
-        // في وضع المستمع القرار بيتاخد لوحده، مش بنسأله
-        try { M.choose(r.pending.choices[0].id); } catch(e){}
+      // لو المحرك طلب قرار، النظام بيقرر مكانه وبيلعب نتيجته
+      let pends = 0;
+      while (r && r.pending && pends < 6){
+        pends++;
+        const id = (r.pending.choices && r.pending.choices[0] && r.pending.choices[0].id) || 'continue';
+        let rr = null;
+        try { rr = M.choose(id); } catch(e){ rr = null; }
+        try { if (rr && rr.beats && rr.beats.length) await this.playBeats(rr.beats); } catch(e){}
+        if (rr && rr.pending) r = rr;
+        else { r = null; }
       }
       try { this.updateScoreline(); } catch(e){}
       if (this.M !== M) return;      // خرج من البث
-      await wait(180);
+      // حارس التقدّم: لو الدقيقة واقفة، بنزق الماتش للأمام بدل ما يعلّق
+      const min = M.minute;
+      if (min === lastMinute){ stalls++; } else { stalls = 0; lastMinute = min; }
+      if (stalls >= 8){
+        stalls = 0;
+        try { M.pending = null; M._clock && M._clock(); } catch(e){}
+      }
+      await wait(120);
     }
     try {
       await this.narr.say(`خلص الماتش. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`);
@@ -435,6 +466,8 @@ export function installMatchUI(Game){
     this.watchMode = false;
     this.M = null;
     this.tv = null;
+    try { const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false; } catch(e){}
+    try { const acts = $('#match-actions'); if (acts) acts.innerHTML = ''; } catch(e){}
     try { this.sound.stopCrowd && this.sound.stopCrowd(); } catch(e){}
     this.show('home', { focus: true });
     try { this.renderHome(); } catch(e){}
@@ -444,6 +477,8 @@ export function installMatchUI(Game){
     if (!this.watchMode) return;
     this.watchMode = false;
     this.M = null;
+    try { const sc = document.querySelector('.small-choices'); if (sc) sc.hidden = false; } catch(e){}
+    try { const acts = $('#match-actions'); if (acts) acts.innerHTML = ''; } catch(e){}
     try { this.narr.stop(); } catch(e){}
     try { this.sound.stopCrowd && this.sound.stopCrowd(); } catch(e){}
     this.show('home', { focus: true });
