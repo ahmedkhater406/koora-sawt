@@ -21,7 +21,23 @@ document.addEventListener('keydown', () => { narrator.warmup(); sound.unlock(); 
 try {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        // كل مرة يرجع للصفحة، بنسأل لو فيه نسخة جديدة، وبنجيبها فورًا
+        const check = () => { try { reg.update(); } catch(e){} };
+        check();
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+        window.addEventListener('focus', check);
+        try {
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            if (nw) nw.addEventListener('statechange', () => {
+              if (nw.state === 'installed' && navigator.serviceWorker.controller){
+                try { window.__kooraUpdateReady = true; } catch(e){}
+              }
+            });
+          });
+        } catch(e){}
+      }).catch(() => {});
     });
   }
 } catch(e){}
