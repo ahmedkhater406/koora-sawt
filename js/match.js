@@ -711,7 +711,7 @@ export class Match {
             : C.goalAgainst(this.nm(shooter), this.sides[side].club.name, this.minute, this.score[me], this.score[1 - me]));
       if (isStar) line += ' نجم الفريق بيسجل.';
       this._log(`${this.minute}′ ${isMine ? 'هدف' : 'هدف عليك'}: ${shooter.name}`);
-      beats.push({ line, sound: 'goal', soundArg: this._goalFlavor || '', tone: 'goal', pause: 350, ring: 1400 });
+      beats.push({ line, sound: 'goal', soundArg: this._goalFlavor || '', tone: 'goal', pause: 350, ring: 1400, scorer: shooter.name, mine: isMine });
       if (!isMine) beats.push({ sound: 'crowdQuiet' });
       beats.push({ line: C.replay(kindUse || 'open', this.nm(shooter)), pause: 500 });
       this._flip(opp, 0);
@@ -1127,7 +1127,7 @@ export class Match {
     this.sides[me].goals.push({ minute: this.minute, scorer: shooter.name });
     this.goalCount[shooter.name] = (this.goalCount[shooter.name] || 0) + 1;
     this._log(`${this.minute}′ هدف من بينالتي: ${shooter.name}`);
-    beats.push({ line: C.penGoal(this.nm(shooter)), sound: 'goal', tone: 'goal' });
+    beats.push({ line: C.penGoal(this.nm(shooter)), sound: 'goal', tone: 'goal', scorer: shooter.name, mine: true });
     this._flip(opp, 0);
     return { beats, pending: null };
   }
