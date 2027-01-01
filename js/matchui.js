@@ -365,6 +365,92 @@ export function installMatchUI(Game){
     return this.tv;
   };
 
+  // ---------- وضع المستمع: يسمع أي ماتش في الدوري من غير ما يديره ----------
+  Game.prototype.watchFixture = async function(fx){
+    if (!fx) return;
+    this.watchMode = true;
+    this.paused = false;
+    this.overlay = false;
+    this.busy = false;
+    this._skipIntro = false;
+    const M = new Match({ homeId: fx.home, awayId: fx.away, userSide: 0, needsWinner: false });
+    M.difficulty = 'normal';
+    this.M = M;
+    this.mode = 'watch';
+    this.userSide = 0;
+    this.fixture = fx;
+    this.lastLines = [];
+    try { this.sound.unlock(); this.sound.startCrowd(); } catch(e){}
+    this.show('match', { focus: false });
+    this.updateScoreline();
+    try {
+      await this.narr.say(`ده ماتش بتسمعه بس، مش ماتشك. ${M.homeName} ضد ${M.awayName}. مفيش قرارات ولا تبديلات ولا مسؤولية، إنت مستمع. تقدر تطلع في أي وقت من غير ما يحصل حاجة لفريقك.`);
+      let tv = null;
+      try { TV.ensure(this.S); tv = TV.pickFor('league', (this.S.league && this.S.league.round) || 0); this.tv = tv; } catch(e){}
+      if (tv){
+        try { await this.narr.say(TV.openingLines(tv)[0]); } catch(e){}
+        try { for (const l of TV.predictionLines(tv)) await this.narr.say(l); } catch(e){}
+      }
+      const ref = refFor('watch:' + fx.home + ':' + fx.away);
+      try { this.M.refBias = refBias(ref.name); } catch(e){ this.M.refBias = 0; }
+      await this.narr.say(`الحكم ${ref.name}. يلا، الصافرة.`);
+    } catch(e){}
+    let guard = 0;
+    while (this.M === M && !M.done && guard < 400){
+      guard++;
+      let r;
+      try { r = M.next(); } catch(e){ break; }
+      try { await this.playBeats(r.beats || []); } catch(e){}
+      if (r.pending){
+        // في وضع المستمع القرار بيتاخد لوحده، مش بنسأله
+        try { M.choose(r.pending.choices[0].id); } catch(e){}
+      }
+      try { this.updateScoreline(); } catch(e){}
+      if (this.M !== M) return;      // خرج من البث
+      await wait(180);
+    }
+    try {
+      await this.narr.say(`خلص الماتش. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`);
+      const mom = M.manOfTheMatch();
+      if (mom) await this.narr.say(`أحسن لاعب في الماتش: ${mom.name} من ${M.sides[M.userSide].club.short}.`);
+    } catch(e){}
+    // النتيجة بتتسجل في الدوري زي أي ماتش عادية
+    try {
+      const lg = this.S.league;
+      if (lg && fx.hs === null){
+        L.recordResult(lg, fx, M.score[0], M.score[1]);
+        try { L.attributeGoals(lg, fx); } catch(e){}
+        if (!lg.topScorers) lg.topScorers = {};
+        for (const side of M.sides){
+          for (const g of (side.goals || [])){
+            const cur = lg.topScorers[g.scorer] || { goals: 0, club: side.club.id };
+            cur.goals = (cur.goals || 0) + 1; cur.club = side.club.id;
+            lg.topScorers[g.scorer] = cur;
+          }
+        }
+        L.save(this.S);
+        try { await this.narr.say('النتيجة اتسجلت في جدول الدوري زي أي ماتش عادية.'); } catch(e){}
+      }
+    } catch(e){}
+    this.watchMode = false;
+    this.M = null;
+    this.tv = null;
+    try { this.sound.stopCrowd && this.sound.stopCrowd(); } catch(e){}
+    this.show('home', { focus: true });
+    try { this.renderHome(); } catch(e){}
+  };
+
+  Game.prototype.stopWatching = function(){
+    if (!this.watchMode) return;
+    this.watchMode = false;
+    this.M = null;
+    try { this.narr.stop(); } catch(e){}
+    try { this.sound.stopCrowd && this.sound.stopCrowd(); } catch(e){}
+    this.show('home', { focus: true });
+    try { this.renderHome(); } catch(e){}
+    try { this.narr.say('خرجت من البث. ماتشك وفريقك زي ما هما، مفيش حاجة اتغيرت.'); } catch(e){}
+  };
+
   Game.prototype.matchSquad = function(){
     const sq = CAREER.ensurePlayers(this.S);
     const un = CAREER.unsettledNames(this.S);
@@ -477,6 +563,8 @@ export function installMatchUI(Game){
 
   Game.prototype.playBeats = async function(beats){
     for (const b of (beats || [])){
+      // في وضع المستمع بنقول نهاية الماتش بنفسنا، مش بنسيب سطر المحرك
+      if (this.watchMode && b && typeof b.line === 'string' && /^خلص الماتش/.test(b.line)) continue;
       if (b.pause) await wait(b.pause);
       if (b.sound && typeof this.sound[b.sound] === 'function'){ try { this.sound[b.sound](b.soundArg); } catch(e){} }
       // صوت مجسم: التسديدة والصفارة والهدف ليهم مكان في الملعب
@@ -908,6 +996,7 @@ export function installMatchUI(Game){
   };
 
   Game.prototype.quitMatch = async function(){
+    if (this.watchMode){ this.stopWatching(); return; }
     if (!this.M) return;
     this.overlay = false; this.paused = false;
     const m = this.M;
@@ -1156,11 +1245,20 @@ export function installMatchUI(Game){
     } catch(e){}
     // هدافين الموسم
     if (!this.S.scorers) this.S.scorers = {};
+    if (this.S.league && !this.S.league.topScorers) this.S.league.topScorers = {};
     for (const s of m.sides){
       for (const g of s.goals){
         const cur = this.S.scorers[g.scorer] || { goals: 0, club: s.club.short };
         cur.goals++; cur.club = s.club.short;
         this.S.scorers[g.scorer] = cur;
+        try {
+          const lg = this.S.league;
+          if (lg){
+            const t = lg.topScorers[g.scorer] || { goals: 0, club: s.club.id };
+            t.goals = (t.goals || 0) + 1; t.club = s.club.id;
+            lg.topScorers[g.scorer] = t;
+          }
+        } catch(e){}
       }
     }
     // الكروت والايقافات للماتش الجاي
