@@ -501,6 +501,14 @@ export function installMatchUI(Game){
         try {
           await this.narr.say(b.line, voice);
           if (b.ring) await wait(b.ring);
+          // أرقام اللاعب معاك: أهداف بالموسم، وأول هدف
+          if (b.tone === 'goal' && b.mine && b.scorer){
+            const prior = ((this.S.scorers || {})[b.scorer] || {}).goals || 0;
+            const inMatch = (this.M && this.M.goalCount && this.M.goalCount[b.scorer]) || 0;
+            const total = prior + inMatch;
+            if (total > 0 && total % 10 === 0) await this.narr.say(`وده هدفه رقم ${total} معاك.`);
+            else if (total === 1) await this.narr.say(`وده أول هدف ليه معاك.`);
+          }
         } finally {
           clearTimeout(unduck);
           try { this.sound.duckEnd(); } catch(e){}
