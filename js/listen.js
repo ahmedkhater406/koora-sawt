@@ -72,16 +72,18 @@ export const Listen = {
   },
 
   // ---------- البث نفسه ----------
-  async start(game, fx, index){
+  // كل حاجة بتبدأ جوه اللمسة نفسها: فتح الصوت والكلام قبل أي await (شرط iOS)
+  start(game, fx, index){
     if (!fx) return;
+    try { game.sound.unlock(); } catch (e) {}
+    try { game.narr.warmup(); } catch (e) {}
     this.active = true;
+    this._spoken = 0;
     const S = game.S;
-    const lg = S.league;
     const narr = game.narr;
-    const sound = game.sound;
     const body = $('#listen-body');
+    if (!body) return;
     body.innerHTML = '';
-    // شاشة البث: عنوان + زرار خروج واحد بس
     const card = el('div', 'card');
     card.appendChild(el('p', null, `${nameOf(fx.home)} ضد ${nameOf(fx.away)}`));
     card.appendChild(el('p', null, 'بث مباشر. مفيش أي حاجة مطلوبة منك — سيب الموبايل واسمع.'));
@@ -90,21 +92,179 @@ export const Listen = {
     out.type = 'button';
     out.addEventListener('click', () => this.leave(game, 'خرجت من البث. كاريرك زي ما هو.'));
     body.appendChild(out);
-
-    const M = new Match({ homeId: fx.home, awayId: fx.away, userSide: 0, needsWinner: false });
-    M.difficulty = 'normal';
-    this.M = M;
+    const retry = el('button', 'big secondary', 'شغّل البث من الأول');
+    retry.type = 'button';
+    retry.addEventListener('click', () => { this.start(game, fx, index); });
+    body.appendChild(retry);
     game.show('listen', { focus: false });
 
-    const startMinute = minuteNow(lg, fx, index);
-    try { sound.unlock(); sound.startCrowd(); } catch (e) {}
+    let M;
+    try {
+      M = new Match({ homeId: fx.home, awayId: fx.away, userSide: 0, needsWinner: false });
+      M.difficulty = 'normal';
+    } catch (e) {
+      try { narr.say('مش قادر أبدأ الماتش ده. جرّب ماتش تاني.'); } catch (e2) {}
+      this.active = false;
+      return;
+    }
+    this.M = M;
+    this._fixture = fx;
+    // دخول في نص الماتش: بنقدّم المحرك بصمت (كله متزامن، مفيش await)
+    try {
+      const lg0 = game.S.league;
+      const wantMinute = minuteNow(lg0, fx, index);
+      let g2 = 0;
+      while (!M.done && M.minute < wantMinute && g2 < 400){
+        g2++;
+        try { M.pending = null; } catch(e){}
+        let rr = null;
+        try { rr = M.next(); } catch(e){ break; }
+        let pp = 0;
+        while (rr && rr.pending && pp < 6){
+          pp++;
+          const id = (rr.pending.choices && rr.pending.choices[0] && rr.pending.choices[0].id) || 'continue';
+          try { rr = M.choose(id); } catch(e){ rr = null; }
+        }
+      }
+      if (M.minute > 0){
+        this._say(game, `دخلت على الماتش وهو شغال: ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}، الدقيقة ${M.minute}. من هنا هتسمع الباقي لحد الصافرة.`);
+      } else {
+        this._say(game, `بث مباشر: ${M.homeName} ضد ${M.awayName}. إنت مستمع بس، مفيش أي حاجة مطلوبة منك.`);
+      }
+    } catch(e){
+      this._say(game, `بث مباشر: ${M.homeName} ضد ${M.awayName}.`);
+    }
+    this._life = setTimeout(() => this.heartbeat(game, M), 4000);
+    // الماتش بيتحرك بمؤقت عادي (setInterval)، مش بوعد كلام ولا requestAnimationFrame
+    this._lastMinute = -1;
+    this._sameTicks = 0;
+    this._ticker = setInterval(() => this._tick(game, M), 900);
+    // لو الصفحة رجعت من الخلفية، المؤقت ممكن يكون اتبطّأ: بنعمل نبضة على طول
+    try {
+      if (!this._visBound){
+        this._visBound = true;
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && this.active && this.M) this._tick(this._g, this.M);
+        });
+      }
+      this._g = game;
+    } catch(e){}
+    this._tick(game, M);
+  },
 
-    if (startMinute <= 0){
-      await narr.say(`بث مباشر: ${M.homeName} ضد ${M.awayName}. الماتش لسه بيبدأ، والصافرة بعد لحظة.`);
-    } else {
-      // دخول في نص الماتش: بنسخّن المحرك بصمت لحد الدقيقة الحالية
+  // نبضة واحدة: بتقدّم الماتش خطوة، بتتكلم من غير ما تستنى، وبتحمي نفسها
+  _tick(game, M){
+    if (!this.active || this.M !== M) { try { clearInterval(this._ticker); } catch(e){} return; }
+    if (M.done){ this._finish(game, M); return; }
+    try { M.pending = null; } catch(e){}
+    let r = null;
+    try { r = M.next(); } catch(e){ r = null; }
+    // قرارات الفريقين: النظام بياخدها بنفسه
+    let p = 0;
+    while (r && r.pending && p < 6){
+      p++;
+      const id = (r.pending.choices && r.pending.choices[0] && r.pending.choices[0].id) || 'continue';
+      try { r = M.choose(id); } catch(e){ r = null; }
+    }
+    // الكلام من غير انتظار: بنحط السطر في الطابور وبنسيب المؤقت يمشي
+    const beats = (r && r.beats) || [];
+    for (const b of beats){
+      if (b && typeof b.line === 'string' && /^خلص الماتش/.test(b.line)) continue;
+      if (b && b.sound && typeof game.sound[b.sound] === 'function'){ try { game.sound[b.sound](b.soundArg); } catch(e){} }
+      if (b && b.line){
+        try {
+          if (!game.narr.busy || (game.narr.queue || []).length < 2) game.narr.say(b.line, { remember: false });
+        } catch(e){}
+        this._spoken = Date.now();
+        break;   // سطر واحد كل نبضة، عشان ما يتكدّسش كلام
+      }
+    }
+    // حارس: لو الدقيقة واقفة، بنزق الماتش للأمام
+    if (M.minute === this._lastMinute){ this._sameTicks++; } else { this._sameTicks = 0; this._lastMinute = M.minute; }
+    if (this._sameTicks >= 3){
+      this._sameTicks = 0;
+      try { M._clock && M._clock(); } catch(e){}
+      try { if (!M.done && game.narr.queue && game.narr.queue.length === 0) game.narr.say('البث شغال، ولسه مفيش حاجة خطيرة.', { remember: false }); } catch(e){}
+    }
+  },
+
+  _finish(game, M){
+    if (!this.active || this.M !== M) return;
+    try { clearInterval(this._ticker); } catch(e){}
+    try { clearTimeout(this._life); } catch(e){}
+    this.active = false;
+    this.M = null;
+    try { game.sound.stopCrowd && game.sound.stopCrowd(); } catch(e){}
+    try {
+      game.narr.say(`خلص الماتش. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`);
+      const mom = M.manOfTheMatch();
+      if (mom) game.narr.say(`أحسن لاعب في الماتش: ${mom.name} من ${M.sides[M.userSide].club.short}.`);
+    } catch(e){}
+    try {
+      const lg = game.S.league;
+      const fx = this._fixture;
+      if (lg && fx && fx.hs === null){
+        L.recordResult(lg, fx, M.score[0], M.score[1]);
+        try { L.attributeGoals(lg, fx); } catch(e){}
+        if (!lg.topScorers) lg.topScorers = {};
+        for (const side of M.sides){
+          for (const g of (side.goals || [])){
+            const cur = lg.topScorers[g.scorer] || { goals: 0, club: side.club.id };
+            cur.goals = (cur.goals || 0) + 1; cur.club = side.club.id;
+            lg.topScorers[g.scorer] = cur;
+          }
+        }
+        L.save(game.S);
+        try { game.narr.say('النتيجة اتسجّلت في جدول الدوري زي أي ماتش عادية.'); } catch(e){}
+      }
+    } catch(e){}
+    setTimeout(() => { try { this.open(game); } catch(e){} }, 1500);
+  },
+
+  // كلام البث: كل سطر ليه وقت أقصى، فلو الصوت ما اشتغلش البث بيكمل
+  _say(game, line){
+    try { game.narr.say(line, { remember: false }); } catch (e) {}
+    this._spoken = Date.now();
+  },
+
+  async _awaitSay(game, line){
+    const narr = game.narr;
+    const cap = Math.min(14000, 3000 + String(line || '').length * 130);
+    try {
+      await Promise.race([
+        narr.say(line, { remember: false }),
+        new Promise((r) => setTimeout(r, cap))
+      ]);
+    } catch (e) {}
+    this._spoken = Date.now();
+  },
+
+  // نبض الحياة: لو مفيش كلام بعد شوية، بيقول إنه بدأ، ولو واقف بيقول إنه واقف
+  heartbeat(game, M){
+    if (!this.active || this.M !== M) return;
+    try {
+      const silentFor = Date.now() - (this._spoken || 0);
+      if (M.minute === 0 && silentFor > 3500){
+        this._say(game, 'البث لسه بيبدأ. لو ما سمعتش تعليق بعد شوية، دوس على «شغّل البث من الأول».');
+      }
+      if (M.minute === 0 && silentFor > 9000){
+        this._say(game, 'البث واقف. دوس على زرار «شغّل البث من الأول» عشان يبدأ من جديد.');
+        return;
+      }
+    } catch (e) {}
+    this._life = setTimeout(() => this.heartbeat(game, M), 4000);
+  },
+
+  async _run(game, fx, index, M){
+    const S = game.S;
+    const narr = game.narr;
+    const lg = S.league;
+    const startMinute = minuteNow(lg, fx, index);
+    try { game.sound.startCrowd(); } catch (e) {}
+
+    if (startMinute > 0){
       let guard = 0;
-      while (!M.done && M.minute < startMinute && guard < 300){
+      while (this.active && this.M === M && !M.done && M.minute < startMinute && guard < 300){
         guard++;
         try { M.pending = null; } catch (e) {}
         let r = null;
@@ -116,13 +276,17 @@ export const Listen = {
           try { r = M.choose(id); } catch (e) { r = null; }
         }
       }
-      await narr.say(`دخلت على الماتش وهو شغال: ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}، الدقيقة ${M.minute}. من هنا هتسمع الباقي لحد الصافرة.`);
+      if (this.active && this.M === M){
+        await this._awaitSay(game, `دخلت على الماتش وهو شغال: ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}، الدقيقة ${M.minute}. من هنا هتسمع الباقي لحد الصافرة.`);
+      }
+    } else {
+      await this._awaitSay(game, `الصافرة. ${M.homeName} ضد ${M.awayName}.`);
     }
 
     let stalls = 0;
     let lastMinute = -1;
     let guard = 0;
-    while (this.active && this.M === M && !M.done && guard < 500){
+    while (this.active && this.M === M && !M.done && guard < 600){
       guard++;
       try { M.pending = null; } catch (e) {}
       let r = null;
@@ -143,11 +307,12 @@ export const Listen = {
       await wait(120);
     }
     if (!this.active || this.M !== M) return;
+    try { clearTimeout(this._life); } catch (e) {}
 
+    await this._awaitSay(game, `خلص الماتش. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`);
     try {
-      await narr.say(`خلص الماتش. ${M.homeName} ${M.score[0]} مقابل ${M.score[1]} ${M.awayName}.`);
       const mom = M.manOfTheMatch();
-      if (mom) await narr.say(`أحسن لاعب في الماتش: ${mom.name} من ${M.sides[M.userSide].club.short}.`);
+      if (mom) await this._awaitSay(game, `أحسن لاعب في الماتش: ${mom.name} من ${M.sides[M.userSide].club.short}.`);
     } catch (e) {}
 
     try {
@@ -163,26 +328,25 @@ export const Listen = {
           }
         }
         L.save(S);
-        try { await narr.say('النتيجة اتسجلت في جدول الدوري زي أي ماتش عادية.'); } catch (e) {}
+        await this._awaitSay(game, 'النتيجة اتسجلت في جدول الدوري زي أي ماتش عادية.');
       }
     } catch (e) {}
 
     this.active = false;
     this.M = null;
-    try { sound.stopCrowd && sound.stopCrowd(); } catch (e) {}
-    try { await narr.say('تقدر تسمع ماتش تاني من نفس الشاشة، أو ترجع لفريقك.'); } catch (e) {}
+    try { game.sound.stopCrowd && game.sound.stopCrowd(); } catch (e) {}
+    await this._awaitSay(game, 'تقدر تسمع ماتش تاني من نفس الشاشة، أو ترجع لفريقك.');
     this.open(game);
   },
 
   // ---------- كلام البث: من غير أي أسئلة ----------
   async playBeats(game, beats){
-    const narr = game.narr;
     for (const b of (beats || [])){
       if (b && typeof b.line === 'string' && /^خلص الماتش/.test(b.line)) continue;
       if (b.pause) await wait(b.pause);
       if (b.sound && typeof game.sound[b.sound] === 'function'){ try { game.sound[b.sound](b.soundArg); } catch (e) {} }
       if (b.line){
-        try { await narr.say(b.line, { remember: false }); } catch (e) {}
+        await this._awaitSay(game, b.line);
         if (b.ring) await wait(b.ring);
       }
       if (!this.active) return;
@@ -192,6 +356,8 @@ export const Listen = {
   leave(game, msg){
     this.active = false;
     this.M = null;
+    try { clearTimeout(this._life); } catch (e) {}
+    try { clearInterval(this._ticker); } catch (e) {}
     try { game.narr.stop(); } catch (e) {}
     try { game.sound.stopCrowd && game.sound.stopCrowd(); } catch (e) {}
     game.show('home', { focus: true });
