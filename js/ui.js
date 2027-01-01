@@ -2787,8 +2787,19 @@ export class Game {
     const back = el('button', 'big secondary', 'رجوع للقائمة');
     back.type = 'button'; back.addEventListener('click', () => this.show(this.S.clubId ? 'home' : 'welcome'));
     body.appendChild(back);
+    // الإصدار بالصوت: يعرف بالظبط هو على أنهي نسخة من غير ما يشوف حاجة
+    const build = (() => { try { return VERSION_LINE; } catch(e){ return ''; } })();
+    body.appendChild(el('p', 'card', build ? `النسخة اللي شغالة عندك: ${build}.` : ''));
+    mk('إصدار اللعبة (اسمع النسخة)', () => {
+      let line = VERSION_SPOKEN;
+      try {
+        const reg = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (reg) line += ' الصفحة شغالة من السيرفس وركر.';
+      } catch(e){}
+      this.narr.say(line);
+    }, 'secondary');
     this.show('sound', { focus: true });
-    const line = msg || `السرعة وصوت القراءة. سرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100.`;
+    const line = msg || `السرعة وصوت القراءة. سرعة الكلام ${rate.toFixed(2)}، وصوت الكلام ${vol} من 100. النسخة اللي شغالة عندك ${VERSION}.`;
     this.narr.say(line);
     L.save(S);
   }
