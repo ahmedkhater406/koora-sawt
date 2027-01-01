@@ -87,3 +87,12 @@ ul.plain li{padding:.4rem 0; border-bottom:1px solid var(--line)}
   .small-choices button{flex:1 1 auto}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+
+
+/* عناوين أقسام القائمة الرئيسية: قارئ الشاشة بيتنقل بينها بالروتور */
+.section-h {
+  margin: 1.1rem 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
