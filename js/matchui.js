@@ -706,6 +706,27 @@ export function installMatchUI(Game){
     const oppId = this.M.userSide === 0 ? this.M.sides[1].club.id : this.M.sides[0].club.id;
     const st = STYLE_TEXT[styleOf(oppId)] || STYLE_TEXT.balanced;
     let line = statusLine(this.M.summary()) + ` الخصم بيلعب ${st.name}.`;
+    // المدرب الأعمى مش شايف الكروت ولا اللياقة ولا التبديلات: الحالة لازم تقولهم
+    try {
+      const me = this.M.sides[this.M.userSide];
+      const them = this.M.sides[1 - this.M.userSide];
+      const myYellows = {};
+      for (const y of (me.yellows || [])) myYellows[y.player] = (myYellows[y.player] || 0) + 1;
+      const onYellow = Object.keys(myYellows).filter(n => myYellows[n] === 1 && (me.xi || []).some(p => p.name === n));
+      if (onYellow.length) line += onYellow.length === 1 ? ` وفي ${onYellow[0]} عليه إنذار، كارت تاني ويطرد.` : ` وفي ${onYellow.length} عليهم إنذار: ${onYellow.join(' و')}.`;
+      const reds = (me.reds || []).length;
+      if (reds) line += ` وناقص ${reds} ${reds === 1 ? 'لاعب' : 'لاعيبين'} بالطرد.`;
+      const tired = (me.xi || []).filter(p => (p.stamina || 100) < 55).sort((a, b) => a.stamina - b.stamina).slice(0, 2);
+      if (tired.length) line += tired.length === 1
+        ? ` و${tired[0].name} تعبان، لياقته ${Math.round(tired[0].stamina)} من 100.`
+        : ` و${tired[0].name} و${tired[1].name} تعبانين، لياقتهم ${Math.round(tired[0].stamina)} و${Math.round(tired[1].stamina)} من 100.`;
+      const oppYellows = {};
+      for (const y of (them.yellows || [])) oppYellows[y.player] = (oppYellows[y.player] || 0) + 1;
+      const oppOnYellow = Object.keys(oppYellows).filter(n => oppYellows[n] === 1);
+      if (oppOnYellow.length) line += ` وعلى ${oppOnYellow[0]} من الخصم إنذار، ممكن تستفيد من ده.`;
+      const left = 3 - (me.subs || 0);
+      line += left > 0 ? ` وفاضل لك ${left} ${left === 1 ? 'تبديل' : 'تبديلات'}.` : ' وخلصت التبديلات التلاتة.';
+    } catch(e){}
     try {
       if (this.tv) line += ` البث على ${this.tv.channel.name}، ومعاك ${this.tv.commentator.name}.`;
       if (this.M.weather) line += ` والجو ${this.M.weather.name}.`;
