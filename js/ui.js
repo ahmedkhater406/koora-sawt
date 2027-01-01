@@ -148,8 +148,8 @@ export class Game {
     $('#btn-callup-back').addEventListener('click', () => this.renderNation());
     $('#btn-listen').addEventListener('click', () => Listen.open(this));
     $('#btn-listen-back').addEventListener('click', () => { Listen.active = false; Listen.M = null; this.show('home'); });
-    $('#btn-watch').addEventListener('click', () => this.renderWatch());
-    $('#btn-watch-back').addEventListener('click', () => this.show('home'));
+    const __bw = $('#btn-watch'); if (__bw) __bw.addEventListener('click', () => this.renderWatch());
+    const __bwb = $('#btn-watch-back'); if (__bwb) __bwb.addEventListener('click', () => this.show('home'));
     $('#btn-tbl').addEventListener('click', () => this.renderDataScreen('tbl'));
     $('#btn-tbl-back').addEventListener('click', () => this.show('home'));
     $('#btn-topscorers').addEventListener('click', () => this.renderDataScreen('topscorers'));
