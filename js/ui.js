@@ -1993,7 +1993,7 @@ export class Game {
   }
 
   // ---------- عروض الأندية على لاعيبتك ----------
-  renderBids(msg){
+  renderBids(msg, askId){
     const body = $('#bids-body');
     body.innerHTML = '';
     const bids = this.S.bids || [];
@@ -2023,11 +2023,30 @@ export class Game {
         this.renderBids(r.msg);
       });
       box.appendChild(ok); box.appendChild(no);
+      if (askId === b.id){
+        // طلبات جاهزة بدل ما يكتب رقم: كل زرار بيقول المبلغ
+        [0.08, 0.18, 0.3].forEach(step => {
+          const ask = Math.round((b.price * (1 + step)) / 100000) * 100000;
+          const ab = el('button', 'big', `اطلب ${CAREER.moneyText(ask)}`);
+          ab.type = 'button';
+          ab.addEventListener('click', () => {
+            const r = CAREER.counterBid(this.S, b, ask);
+            L.save(this.S);
+            this.renderBids(r.msg);
+          });
+          box.appendChild(ab);
+        });
+      } else {
+        const neg = el('button', 'big', 'فاوض: اطلب أكتر');
+        neg.type = 'button';
+        neg.addEventListener('click', () => this.renderBids(`${c ? c.name : ''} عرض ${CAREER.moneyText(b.price)} على ${b.playerName}. اطلب اللي إنت عايزه، والنادي هيقولك موافق ولا لأ.`, b.id));
+        box.appendChild(neg);
+      }
       card.appendChild(box);
       body.appendChild(card);
     });
     this.show('bids', { focus: true });
-    this.narr.say(msg || `عندك ${bids.length} عروض. ${bids.map(b => CAREER.bidLine(this.S, b)).join('. ')}. لكل عرض اقبل أو ارفض.`);
+    this.narr.say(msg || `عندك ${bids.length} عروض. ${bids.map(b => CAREER.bidLine(this.S, b)).join('. ')}. لكل عرض: اقبل، أو ارفض، أو فاوض واطلب أكتر.`);
   }
 
   // ---------- الكارير المحفوظ ----------
