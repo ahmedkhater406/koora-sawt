@@ -87,12 +87,28 @@ export class Match {
   get endFirst(){ return 45 + this.added1; }
   get endSecond(){ return 90 + this.added2; }
 
+  // الفرق بين تقييم اللاعيبة اللي في الملعب وأرقام النادي: التدريب والإصابات
+  // واللياقة والاستبعاد كلهم بيبقى ليهم وزن حقيقي في القوة
+  xiEdge(side, part){
+    const s = this.sides[side];
+    if (!s || !s.xi || !s.xi.length) return 0;
+    const roles = part === 'att' ? ['ATT'] : part === 'mid' ? ['MID'] : ['DEF', 'GK'];
+    const list = s.xi.filter(p => roles.includes(p.role));
+    if (!list.length) return 0;
+    let sum = 0;
+    for (const p of list) sum += (Number(p.rating) || 70);
+    const avg = sum / list.length;
+    const nominal = part === 'att' ? s.club.att : part === 'mid' ? s.club.mid : s.club.def;
+    return (avg - (Number(nominal) || 75)) * 0.5;
+  }
+
   strength(side, part){
     const s = this.sides[side];
     let diff = 1;
     if (this.difficulty === 'easy') diff = side === this.userSide ? 1.08 : 0.94;
     else if (this.difficulty === 'hard') diff = side === this.userSide ? 0.92 : 1.08;
     let base = part === 'att' ? s.club.att : part === 'mid' ? s.club.mid : s.club.def;
+    base += this.xiEdge(side, part);
     const st = this.styles[side];
     if (st === 'attacking') base += part === 'att' ? 4 : (part === 'def' ? -3 : 0);
     else if (st === 'defensive') base += part === 'def' ? 4 : (part === 'att' ? -3 : 0);
