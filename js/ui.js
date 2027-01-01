@@ -16,6 +16,7 @@ import * as BOARD from './board.js';
 import * as DISC from './discipline.js';
 import * as STAFF from './staff.js';
 import * as SALARIES from './salaries.js';
+import * as SCREENS from './screens.js';
 import * as APPEALS from './appeals.js';
 import * as BOARDMEETING from './boardmeeting.js';
 import { detSim } from './deterministic.js';
@@ -144,6 +145,20 @@ export class Game {
     $('#btn-intl-play').addEventListener('click', () => this.playIntlMatch(false));
     $('#btn-intl-back').addEventListener('click', () => this.show('home'));
     $('#btn-callup-back').addEventListener('click', () => this.renderNation());
+    $('#btn-watch').addEventListener('click', () => this.renderWatch());
+    $('#btn-watch-back').addEventListener('click', () => this.show('home'));
+    $('#btn-tbl').addEventListener('click', () => this.renderDataScreen('tbl'));
+    $('#btn-tbl-back').addEventListener('click', () => this.show('home'));
+    $('#btn-topscorers').addEventListener('click', () => this.renderDataScreen('topscorers'));
+    $('#btn-topscorers-back').addEventListener('click', () => this.show('home'));
+    $('#btn-rounds').addEventListener('click', () => this.renderDataScreen('rounds'));
+    $('#btn-rounds-back').addEventListener('click', () => this.show('home'));
+    $('#btn-playercard').addEventListener('click', () => this.renderPlayerCard());
+    $('#btn-playercard-back').addEventListener('click', () => this.show('home'));
+    $('#btn-history').addEventListener('click', () => this.renderDataScreen('history'));
+    $('#btn-history-back').addEventListener('click', () => this.show('home'));
+    $('#btn-bulletin').addEventListener('click', () => this.renderDataScreen('bulletin'));
+    $('#btn-bulletin-back').addEventListener('click', () => this.show('home'));
     $('#btn-injuries').addEventListener('click', () => this.renderInjuries());
     $('#btn-injuries-back').addEventListener('click', () => this.show('home'));
     $('#btn-academy').addEventListener('click', () => this.renderAcademy());
@@ -1844,6 +1859,89 @@ export class Game {
       : 'الأكاديمية فاضية دلوقتي.'));
   }
 
+  // ---------- وضع المستمع: قايمة ماتشات تسمعها من غير ما تديرها ----------
+  renderWatch(msg){
+    const body = $('#watch-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const lg = this.S.league;
+    if (!lg){
+      body.appendChild(el('p', 'card', 'لسه مفيش دوري شغال. ابدأ موسم وهتلاقي ماتشات تسمعها هنا.'));
+      this.show('watch', { focus: true });
+      this.narr.say('لسه مفيش دوري شغال، فمفيش ماتشات تسمعها.');
+      return;
+    }
+    body.appendChild(el('p', 'card', 'دي ماتشات الدوري اللي تقدر تسمعها من غير ما تديرها. إنت مستمع بس: مفيش قرارات ولا تبديلات، وماتشك إنت وفريقك ما بيتأثروش.'));
+    const mine = this.S.clubId;
+    const roundNow = Math.min(lg.round, lg.totalRounds);
+    let list = L.roundFixtures(lg, roundNow).filter(f => f.hs === null && f.home !== mine && f.away !== mine);
+    if (!list.length) list = lg.fixtures.filter(f => f.hs === null && f.home !== mine && f.away !== mine).slice(0, 8);
+    if (!list.length){
+      body.appendChild(el('p', null, 'مفيش ماتشات تانية مستنية دلوقتي. كل ماتشات الجولة اتلعبت.'));
+      this.show('watch', { focus: true });
+      this.narr.say('مفيش ماتشات تانية مستنية دلوقتي، كل ماتشات الجولة اتلعبت.');
+      return;
+    }
+    list.forEach(fx => {
+      const b = el('button', 'big', `${CLUB_BY_ID[fx.home] ? CLUB_BY_ID[fx.home].name : fx.home} ضد ${CLUB_BY_ID[fx.away] ? CLUB_BY_ID[fx.away].name : fx.away}`);
+      b.type = 'button';
+      b.addEventListener('click', () => { this.watchFixture(fx); });
+      body.appendChild(b);
+    });
+    this.show('watch', { focus: true });
+    this.narr.say(msg || `ماتشات تسمعها. عندك ${list.length} ماتش مستني. اختار واحد وهيشتغل بث من غير أي قرارات منك.`);
+  }
+
+  // ---------- شاشات البيانات: الجدول، الهدافين، الجولات، البطاقة، التاريخ، الأخبار ----------
+  renderDataScreen(kind){
+    const map = { tbl: SCREENS.leagueTable, topscorers: SCREENS.scorersBoard, rounds: SCREENS.fixturesBoard, history: SCREENS.honours, bulletin: SCREENS.bulletin };
+    const fn = map[kind];
+    if (!fn) return;
+    let r;
+    try { r = fn(this.S); } catch(e){ r = { title: 'مشكلة', lines: ['حصلت مشكلة في قراءة البيانات. جرّب تاني.'] }; }
+    const body = $('#' + kind + '-body');
+    if (!body) return;
+    body.innerHTML = '';
+    const h = $('#h-' + kind);
+    if (h && r.title) h.textContent = r.title;
+    r.lines.forEach((l, i) => body.appendChild(el('p', i === 0 ? 'card' : null, l)));
+    this.show(kind, { focus: true });
+    this.narr.say(`${r.title}. ${r.lines.join(' ')}`);
+  }
+
+  renderPlayerCard(msg){
+    const list = SCREENS.squadList(this.S);
+    const body = $('#playercard-body');
+    if (!body) return;
+    body.innerHTML = '';
+    if (!list.length){
+      body.appendChild(el('p', 'card', 'لسه مفيش لاعيبة في فريقك.'));
+      this.show('playercard', { focus: true });
+      this.narr.say('لسه مفيش لاعيبة في فريقك.');
+      return;
+    }
+    body.appendChild(el('p', 'card', `اختار لاعب من ${list.length} في فريقك، وهتسمع بطاقته كاملة.`));
+    list.forEach(p => {
+      const b = el('button', 'big', p.label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        const r = SCREENS.playerCard(this.S, p.name);
+        const box = $('#playercard-body');
+        box.innerHTML = '';
+        r.lines.forEach((l, i) => box.appendChild(el('p', i === 0 ? 'card' : null, l)));
+        const back = el('button', 'big secondary', 'رجوع لقايمة اللاعيبة');
+        back.type = 'button';
+        back.addEventListener('click', () => this.renderPlayerCard());
+        box.appendChild(back);
+        this.show('playercard', { focus: true });
+        this.narr.say(r.lines.join(' '));
+      });
+      body.appendChild(b);
+    });
+    this.show('playercard', { focus: true });
+    this.narr.say(msg || `بطاقة لاعب. اختار لاعب من ${list.length} في فريقك تسمع بطاقته: تقييمه وفورم ومصاب ولا جاهز وأهدافه.`);
+  }
+
   // ---------- الإصابات والرجوع السريع ----------
   renderInjuries(msg){
     CAREER.ensure(this.S);
@@ -1911,6 +2009,7 @@ export class Game {
   // ---------- الإنجازات والسجلات ----------
   renderRecords(){
     const lines = EXTRAS.recordsLines(this.S).concat(EXTRAS.h2hLines(this.S, (id) => (CLUB_BY_ID[id] ? CLUB_BY_ID[id].name : id), 6));
+    try { lines.push(...SCREENS.recordsBoard(this.S).lines); } catch(e){}
     const body = $('#records-body');
     body.innerHTML = '';
     body.appendChild(el('p', 'card', 'إنجازاتك وسجلاتك في المسيرة كلها.'));
