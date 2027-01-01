@@ -1,5 +1,5 @@
 // سيرفس وركر كورة صوت: بيخلي اللعبة تفتح بسرعة وتشتغل من غير نت
-const CACHE = 'koora-sawt-v67';
+const CACHE = 'koora-sawt-v68';
 const ASSETS = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/audio.js', './js/speak.js', './js/data.js', './js/clubs-real.js',
