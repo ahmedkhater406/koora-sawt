@@ -1000,6 +1000,15 @@ export class Game {
     if (trb) trb.textContent = tr ? `خزانة البطولات (${tr})` : 'خزانة البطولات';
     const db = $('#btn-daily');
     if (db) db.textContent = (this.S.daily && this.S.daily.done) ? 'تحدي اليوم (خلص)' : 'تحدي اليوم';
+    // زرار البث بيقول كام ماتش شغال دلوقتي
+    try {
+      const lb = $('#btn-listen');
+      const lg2 = this.S.league;
+      if (lb && lg2 && lg2.fixtures){
+        const live = lg2.fixtures.filter(f => f.hs === null && f.home !== this.S.clubId && f.away !== this.S.clubId && f.round === Math.min(lg2.round, lg2.totalRounds)).length;
+        lb.textContent = live ? `اسمع ماتش بث — ${live} ${live === 1 ? 'ماتش' : 'ماتشات'} في الجولة` : 'اسمع ماتش بث — سماع بس من غير ما تلعب';
+      }
+    } catch(e){}
     const meetBtn = $('#btn-meeting');
     const meet = this.S.pendingMeeting || null;
     if (meetBtn){
