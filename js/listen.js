@@ -17,10 +17,12 @@ function el(tag, cls, text){
 }
 
 // كل ماتش في الجولة ليه وقت بداية، فالمستمع يقدر يدخل في نص الماتش
+// جدول بث حقيقي: بعض الماتشات بدأت خلاص وبعضها لسه، عشان يقدر يدخل في نص أي واحدة
+const KICKOFF_OFFSETS = [-24, -15, -7, -2, 4, 12, 19, 26, 33, 40, 47, 54];
 function kickoffFor(lg, fx, index){
-  const start = L.roundStartAt(lg, fx.round);
-  if (!start) return Date.now();
-  return start + index * 3 * 60 * 1000;
+  const start = L.roundStartAt(lg, fx.round) || Date.now();
+  const off = KICKOFF_OFFSETS[index % KICKOFF_OFFSETS.length];
+  return start + off * 60 * 1000;
 }
 
 function minuteNow(lg, fx, index){
@@ -110,6 +112,18 @@ export const Listen = {
     }
     this.M = M;
     this._fixture = fx;
+    // هوية البث: القناة والمعلق (زي أي بث بيتسمع)
+    try {
+      const tvKey = (game.S.league && game.S.league.round) ? 'league' : 'league';
+      this.tv = TV.pickFor(tvKey, (game.S.league && game.S.league.round) || 0);
+      this.tv.place = CLUB_BY_ID[fx.home] ? CLUB_BY_ID[fx.home].stadium : '';
+      const hc = CLUB_BY_ID[fx.home], ac = CLUB_BY_ID[fx.away];
+      if (hc && ac){
+        const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
+        this.tv.myRating = rate(hc); this.tv.oppRating = rate(ac); this.tv.isHome = true;
+      }
+      this._say(game, TV.openingLines(this.tv)[0]);
+    } catch(e){}
     // دخول في نص الماتش: بنقدّم المحرك بصمت (كله متزامن، مفيش await)
     try {
       const lg0 = game.S.league;
@@ -137,18 +151,6 @@ export const Listen = {
     }
     this._life = setTimeout(() => this.heartbeat(game, M), 4000);
     // الماتش بيتحرك بمؤقت عادي (setInterval)، مش بوعد كلام ولا requestAnimationFrame
-    // هوية البث: القناة والمعلق (زي أي بث بيتسمع)
-    try {
-      const tvKey = (game.S.league && game.S.league.round) ? 'league' : 'league';
-      this.tv = TV.pickFor(tvKey, (game.S.league && game.S.league.round) || 0);
-      this.tv.place = CLUB_BY_ID[fx.home] ? CLUB_BY_ID[fx.home].stadium : '';
-      const hc = CLUB_BY_ID[fx.home], ac = CLUB_BY_ID[fx.away];
-      if (hc && ac){
-        const rate = (c) => (c.att * 0.4 + c.mid * 0.35 + c.def * 0.25);
-        this.tv.myRating = rate(hc); this.tv.oppRating = rate(ac); this.tv.isHome = true;
-      }
-      this._say(game, TV.openingLines(this.tv)[0]);
-    } catch(e){}
     this._halfSaid = false;
     this._lastMinute = -1;
     this._sameTicks = 0;
