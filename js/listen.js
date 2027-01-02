@@ -241,6 +241,16 @@ export const Listen = {
         }
         L.save(game.S);
         try { game.narr.say('النتيجة اتسجّلت في جدول الدوري زي أي ماتش عادية.'); } catch(e){}
+        // إيه اللي النتيجة دي عملته في الجدول
+        try {
+          const t = L.tableFor(lg);
+          const posOf = (id) => { const i = t.findIndex(r => r.id === id); return i < 0 ? null : { pos: i + 1, pts: t[i].pts, name: t[i].name }; };
+          const h = posOf(fx.home), a = posOf(fx.away);
+          const bits = [];
+          if (h) bits.push(`${h.name} بقى في المركز ${h.pos} بـ${h.pts} نقطة`);
+          if (a) bits.push(`${a.name} في المركز ${a.pos} بـ${a.pts} نقطة`);
+          if (bits.length) game.narr.say(`بالنتيجة دي، ${bits.join('، و')}.`, { remember: false });
+        } catch(e){}
       }
     } catch(e){}
     setTimeout(() => { try { this.open(game); } catch(e){} }, 1500);
