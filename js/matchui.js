@@ -1269,6 +1269,29 @@ export function installMatchUI(Game){
       }
       L.save(this.S);
     } catch(e){}
+    // مكانك في الجدول بعد الماتش: هو اللي بيديه إحساس إنه بيلعب موسم
+    if (this.mode === 'league' && this.S.league){
+      try {
+        const t = L.tableFor(this.S.league);
+        const i = t.findIndex(r => r.id === this.S.clubId);
+        if (i >= 0){
+          const me = t[i];
+          let line = `إنت دلوقتي ${i + 1} في الجدول بـ${me.pts} ${me.pts === 1 ? 'نقطة' : 'نقطة'} بعد ${me.p} ماتش.`;
+          if (i === 0) line += ' وإنت متصدر الدوري.';
+          else {
+            const up = t[i - 1];
+            const gap = up.pts - me.pts;
+            line += gap === 0 ? ` واللي فوقك ${up.name} بنفس النقاط.` : ` واللي فوقك ${up.name} بفارق ${gap} ${gap === 1 ? 'نقطة' : 'نقاط'}.`;
+          }
+          if (i < t.length - 1){
+            const dn = t[i + 1];
+            const gap2 = me.pts - dn.pts;
+            line += gap2 === 0 ? ` واللي تحتك ${dn.name} بنفس النقاط.` : ` واللي تحتك ${dn.name} متأخر ${gap2} ${gap2 === 1 ? 'نقطة' : 'نقاط'}.`;
+          }
+          await this.narr.say(line);
+        }
+      } catch(e){}
+    }
     try {
       const meS = m.sides[m.userSide], opS = m.sides[1 - m.userSide];
       FEDCASE.noteMatch(this.S, {
